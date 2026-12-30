@@ -26,6 +26,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from .branding import load_branding
 from .config import Company, DATA_DIR
 from .models import Invoice
+from .sicherheit import sicherer_dateiname
 
 
 # Playwright's sync API kann nicht im FastAPI-asyncio-Loop laufen.
@@ -90,7 +91,7 @@ def render_invoice_pdf(inv: Invoice, company: Company) -> bytes:
 
     # HTML temporaer in das Assets-Verzeichnis der Firma schreiben, damit
     # relative Pfade (Logo, QR-Code) aufgeloest werden koennen.
-    safe_number = inv.invoice_number.replace("/", "-").replace(" ", "_").replace("\\", "-")
+    safe_number = sicherer_dateiname(inv.invoice_number)
     tmp_html = company.assets_dir / f".invoice_render_{safe_number}.html"
     tmp_html.write_text(html_text, encoding="utf-8")
     _diag(f"  Temp-HTML: {tmp_html}")
@@ -121,10 +122,19 @@ def _render_pdf_in_thread(file_url: str) -> bytes:
     with sync_playwright() as p:
         browser = p.chromium.launch(
             headless=True,
-            args=["--no-sandbox", "--disable-dev-shm-usage"],
+            # Unter Linux fehlt der Sandbox oft das nötige Kernel-Recht.
+            chromium_sandbox=not sys.platform.startswith("linux"),
+            args=["--disable-dev-shm-usage"],
         )
         try:
-            page = browser.new_page()
+            # Eine Rechnung braucht weder JavaScript noch Internet. Lokale
+            # Dateien nur aus dem Ordner der Firma (Logo, QR-Code).
+            page = browser.new_page(java_script_enabled=False)
+            ordner = file_url.rsplit("/", 1)[0] + "/"
+            page.route("**/*", lambda route: (
+                route.continue_()
+                if route.request.url.startswith((ordner, "data:"))
+                else route.abort()))
             page.goto(file_url, wait_until="networkidle", timeout=30000)
             return page.pdf(
                 format="A4",

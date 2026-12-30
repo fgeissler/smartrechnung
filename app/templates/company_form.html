@@ -140,7 +140,8 @@
       <div><label>Benutzer / E-Mail-Adresse</label>
         <input name="smtp_user" value="{{ company.smtp_user }}" placeholder="du@domain.de"></div>
       <div><label>Passwort (bei Gmail: App-Passwort)</label>
-        <input type="password" name="smtp_pass" value="{{ company.smtp_pass }}"></div>
+        <input type="password" name="smtp_pass" value="" autocomplete="new-password"
+               placeholder="{{ 'gespeichert, leer lassen = unverändert' if company and company.smtp_pass else '' }}"></div>
       <div><label>Absender-Name</label>
         <input name="smtp_from_name" value="{{ company.smtp_from_name }}"
                placeholder="z.B. Max Mustermann GmbH"></div>

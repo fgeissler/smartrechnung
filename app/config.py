@@ -172,6 +172,10 @@ class Company:
         self.dir.mkdir(parents=True, exist_ok=True)
         self.templates_dir.mkdir(parents=True, exist_ok=True)
         self.assets_dir.mkdir(parents=True, exist_ok=True)
+        # Enthält das SMTP-Passwort: nur für den Besitzer lesbar
+        # (unter Windows regeln das die Rechte des Benutzerordners).
+        self.seller_file.touch(mode=0o600, exist_ok=True)
+        self.seller_file.chmod(0o600)
         self.seller_file.write_text(
             json.dumps(self._data, indent=2, ensure_ascii=False), encoding="utf-8"
         )
@@ -201,8 +205,18 @@ def list_companies() -> list[Company]:
     return out
 
 
+def _company_dir(slug: str) -> Optional[Path]:
+    """Ordner einer Firma oder None. Der Name kommt aus URL oder Cookie und
+    darf nicht aus COMPANIES_DIR hinausführen."""
+    if not slug or slug in {".", ".."} or re.search(r"[/\\:\x00]", slug):
+        return None
+    return COMPANIES_DIR / slug
+
+
 def get_company(slug: str) -> Optional[Company]:
-    p = COMPANIES_DIR / slug
+    p = _company_dir(slug)
+    if p is None:
+        return None
     seller = p / "seller.json"
     if not seller.exists():
         return None
@@ -228,9 +242,17 @@ def create_company(form_data: dict) -> Company:
 
 
 def delete_company(slug: str) -> None:
-    p = COMPANIES_DIR / slug
-    if p.exists():
-        shutil.rmtree(p)
+    """Entfernt die Firma aus der App. Der Ordner mit den Rechnungen bleibt
+    unter "geloeschte-firmen" erhalten (Aufbewahrungspflicht)."""
+    if get_company(slug) is None:
+        return
+    archiv = DATA_DIR / "geloeschte-firmen"
+    archiv.mkdir(exist_ok=True)
+    name = f"{slug}-{date.today().isoformat()}"
+    ziel, n = archiv / name, 2
+    while ziel.exists():
+        ziel, n = archiv / f"{name}-{n}", n + 1
+    shutil.move(str(_company_dir(slug)), str(ziel))
 
 
 def _bundled_template_dir() -> Path:

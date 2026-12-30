@@ -41,7 +41,8 @@ fertige Vorlagen zum Umschalten:
 - `minimal.html` — reduziertes Layout
 
 Du kannst eigene daneben legen — das ist normales HTML/CSS, lässt sich mit
-jedem Texteditor bearbeiten. In den Einstellungen wählst du dann aus, welche
+jedem Texteditor bearbeiten. Bilder müssen im Ordner `branding/` der Firma
+liegen: Beim Erzeugen des PDFs lädt die App nichts aus dem Internet. In den Einstellungen wählst du dann aus, welche
 Vorlage für deine Rechnungen genutzt wird. Logo, Farben und Fußzeilen stellst
 du auch dort ein — ohne eine Datei anfassen zu müssen.
 
@@ -60,6 +61,10 @@ Darin findest du:
 - `templates/` — Rechnungsvorlagen zum Anpassen
 - `branding/` — dein Logo
 - `seller.json`, `branding.json` — deine Einstellungen
+- `geloeschte-firmen/` — Rechnungen von Firmen, die du in der App gelöscht hast
+
+Das SMTP-Passwort steht unverschlüsselt in `seller.json`. Nimm am besten ein
+eigenes App-Passwort deines Mail-Anbieters.
 
 **Dieser Ordner ist dein Backup-Ziel.** Sichere ihn regelmäßig auf einen
 USB-Stick oder in die Cloud deiner Wahl (10 Jahre Aufbewahrungspflicht).

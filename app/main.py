@@ -13,7 +13,6 @@ from typing import Optional
 from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
-from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -32,6 +31,7 @@ from . import einvoice_validator
 from . import mailer
 from .models import Customer, IncomingInvoice, Invoice
 from .schemas import InvoiceIn, InvoiceItemIn
+from .sicherheit import LokalerSchutz, freier_stamm, sicherer_dateiname
 from .service import (
     InvoiceNumberTakenError, SellerNotConfiguredError,
     create_invoice, create_invoice_from_pdf, verify_chain,
@@ -57,10 +57,23 @@ with engine.begin() as conn:
 
 
 app = FastAPI(title="E-Rechnung", docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(LokalerSchutz)
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 
-# Logos & Assets aller Firmen bereitstellen
-app.mount("/data", StaticFiles(directory=str(COMPANIES_DIR)), name="data")
+LOGO_ENDUNGEN = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"}
+
+
+# Nur Bilder aus dem Branding-Ordner bereitstellen. Der übrige Firmenordner
+# enthält Zugangsdaten und Rechnungen und darf nicht abrufbar sein.
+@app.get("/data/{slug}/branding/{filename}")
+def branding_file(slug: str, filename: str):
+    c = get_company(slug)
+    if not c or filename != Path(filename).name or "\\" in filename:
+        raise HTTPException(404)
+    full = c.assets_dir / filename
+    if full.suffix.lower() not in LOGO_ENDUNGEN or not full.is_file():
+        raise HTTPException(404)
+    return FileResponse(full, headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"})
 
 
 # --- Aktive Firma (Cookie) ----------------------------------------------
@@ -82,7 +95,7 @@ def _render(request: Request, template: str, ctx: dict, status_code: int = 200):
     ctx.setdefault("active", active_company(request))
     ctx.setdefault("companies", list_companies())
     ctx.setdefault("branding", load_branding(ctx["active"]) if ctx["active"] else {})
-    return templates.TemplateResponse(template, ctx, status_code=status_code)
+    return templates.TemplateResponse(request, template, ctx, status_code=status_code)
 
 
 # --- Fehlerseiten -------------------------------------------------------
@@ -135,7 +148,7 @@ async def unexpected_err(request: Request, exc: Exception):
 # --- Startseite / Weiche --------------------------------------------------
 @app.get("/ueber")
 def about_page(request: Request):
-    return _render(request, "about.html", {"version": "1.0"})
+    return _render(request, "about.html", {"version": "1.0.5"})
 
 
 @app.get("/einrichtung")
@@ -256,7 +269,8 @@ async def company_edit_save(slug: str, request: Request):
         "smtp_host": form.get("smtp_host") or "",
         "smtp_port": form.get("smtp_port") or 587,
         "smtp_user": form.get("smtp_user") or "",
-        "smtp_pass": form.get("smtp_pass") or "",
+        # Leeres Feld heißt "unverändert": Das Formular zeigt das Passwort nicht an.
+        "smtp_pass": form.get("smtp_pass") or (c.smtp_pass if form.get("smtp_host") else ""),
         "smtp_use_tls": bool(form.get("smtp_use_tls")),
         "smtp_from_name": form.get("smtp_from_name") or "",
         "email_subject_tpl": form.get("email_subject_tpl") or "",
@@ -279,7 +293,10 @@ async def company_edit_save(slug: str, request: Request):
 
     logo = form.get("logo")
     if hasattr(logo, "filename") and logo.filename:
-        safe = Path(logo.filename).name
+        safe = sicherer_dateiname(logo.filename)
+        if Path(safe).suffix.lower() not in LOGO_ENDUNGEN:
+            return _err_page(request, "Logo nicht lesbar",
+                             "Bitte ein Bild als PNG, JPG, GIF, WebP oder SVG wählen.", 400)
         (c.assets_dir / safe).write_bytes(await logo.read())
         current = load_branding(c)
         current["logo_filename"] = safe
@@ -653,8 +670,10 @@ async def incoming_upload(request: Request, db: Session = Depends(get_db)):
     # Archiv-Pfade
     inbox_dir = c.dir / "eingang"
     inbox_dir.mkdir(parents=True, exist_ok=True)
-    safe_stem = (result.invoice_number or Path(upload.filename).stem
-                 ).replace("/", "-").replace(" ", "_")
+    safe_stem = freier_stamm(
+        inbox_dir,
+        sicherer_dateiname(result.invoice_number or Path(upload.filename).stem),
+        (".pdf", ".xml"))
 
     pdf_rel = ""
     xml_rel = ""
@@ -672,7 +691,8 @@ async def incoming_upload(request: Request, db: Session = Depends(get_db)):
         xml_rel = str(xml_file.relative_to(_cfg.data_dir))
     else:
         # Unbekannt - trotzdem archivieren als Rohdatei
-        raw_file = inbox_dir / Path(upload.filename).name
+        name = Path(sicherer_dateiname(upload.filename))
+        raw_file = inbox_dir / (freier_stamm(inbox_dir, name.stem, (name.suffix,)) + name.suffix)
         raw_file.write_bytes(raw)
         pdf_rel = str(raw_file.relative_to(_cfg.data_dir))
 
@@ -857,7 +877,7 @@ def invoice_save_to_downloads(inv_id: int, format: str = "pdf",
 
     c = get_company(inv.company_slug) if inv.company_slug else None
     dl = _downloads_dir(c)
-    safe_num = inv.invoice_number.replace("/", "-").replace(" ", "_").replace("\\", "-")
+    safe_num = sicherer_dateiname(inv.invoice_number)
     dst = dl / f"Rechnung_{safe_num}{suffix}"
     # Falls Datei existiert und identisch: nicht nochmal kopieren
     try:
@@ -884,7 +904,7 @@ def invoice_open_folder(inv_id: int, format: str = "pdf",
         return JSONResponse({"ok": False}, status_code=404)
     c = get_company(inv.company_slug) if inv.company_slug else None
     dl = _downloads_dir(c)
-    safe_num = inv.invoice_number.replace("/", "-").replace(" ", "_").replace("\\", "-")
+    safe_num = sicherer_dateiname(inv.invoice_number)
     suffix = ".xml" if format == "xml" else ".pdf"
     dst = dl / f"Rechnung_{safe_num}{suffix}"
     _reveal_in_system(dst if dst.exists() else dl)

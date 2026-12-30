@@ -18,6 +18,7 @@ from .models import AuditLog, Invoice, InvoiceItem
 from .pdf import render_invoice_pdf
 from .qrcode_gen import generate_payment_qr
 from .schemas import InvoiceIn
+from .sicherheit import freier_stamm, sicherer_dateiname
 from .zugferd import build_xml, embed_xml_in_pdf
 
 
@@ -139,7 +140,7 @@ def _finalize(db: Session, inv: Invoice, company: Company, pdf_bytes: bytes) -> 
 
     year_dir = company.dir / "invoices" / str(inv.issue_date.year)
     year_dir.mkdir(parents=True, exist_ok=True)
-    safe_number = inv.invoice_number.replace("/", "-").replace(" ", "_").replace("\\", "-")
+    safe_number = freier_stamm(year_dir, sicherer_dateiname(inv.invoice_number), (".pdf", ".xml"))
     pdf_path = year_dir / f"{safe_number}.pdf"
     xml_path = year_dir / f"{safe_number}.xml"
 
