@@ -39,7 +39,7 @@
 <div class="buyer">
   <div style="font-size:8pt;color:{{ branding.muted_color }}">An</div>
   <strong>{{ inv.buyer_name }}</strong><br>
-  {{ inv.buyer_street }}<br>
+  {% for zeile in inv.buyer_address_lines %}{{ zeile }}<br>{% endfor %}
   {{ inv.buyer_postcode }} {{ inv.buyer_city }}
 </div>
 

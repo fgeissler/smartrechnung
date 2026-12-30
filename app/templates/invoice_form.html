@@ -38,10 +38,10 @@
     {% if customers %}
     <div style="background:#eff6ff;padding:12px 14px;border-radius:6px;margin-bottom:14px;border-left:3px solid #3b82f6">
       <label><strong>Vorhandenen Kunden auswählen</strong> (oder unten neu eintippen)</label>
-      <select id="customer_select" onchange="loadCustomer(this.value)" style="margin-top:6px">
+      <select id="customer_select" name="customer_id" onchange="loadCustomer(this.value)" style="margin-top:6px">
         <option value="">-- Neuer Kunde (Felder unten ausfuellen) --</option>
         {% for cust in customers %}
-          <option value="{{ cust.id }}">{{ cust.display_name }} ({{ cust.postcode }} {{ cust.city }})</option>
+          <option value="{{ cust.id }}" {% if cust.is_default %}selected{% endif %}>{{ cust.display_name }} ({{ cust.postcode }} {{ cust.city }})</option>
         {% endfor %}
       </select>
     </div>
@@ -49,7 +49,10 @@
 
     <div class="grid">
       <div><label>Firma / Name *</label><input name="buyer_name" required></div>
-      <div><label>Straße + Nr *</label><input name="buyer_street" required></div>
+      <div><label>Adresszusatz (optional, je Zeile eine Angabe)</label>
+        <textarea name="buyer_extra" rows="3" placeholder="c/o, Abteilung, Ansprechpartner"></textarea></div>
+      <div><label>Straße + Nr *</label><input name="buyer_street"></div>
+      <div><label>oder Postfach *</label><input name="buyer_pobox" placeholder="z.B. 100 802"></div>
       <div><label>PLZ *</label><input name="buyer_postcode" required></div>
       <div><label>Ort *</label><input name="buyer_city" required></div>
       <div><label>Land</label><input name="buyer_country" value="DE" maxlength="2"></div>
@@ -60,7 +63,11 @@
     <div style="margin-top:8px">
       <label style="display:flex;gap:8px;align-items:center;cursor:pointer;margin:0">
         <input type="checkbox" name="save_customer" value="1" checked style="width:auto;margin:0">
-        <span class="muted">Kunden für später speichern (für naechste Rechnung an denselben)</span>
+        <span class="muted">Kunden für später speichern (für nächste Rechnung an denselben)</span>
+      </label>
+      <label style="display:flex;gap:8px;align-items:center;cursor:pointer;margin:6px 0 0">
+        <input type="checkbox" name="default_customer" value="1" style="width:auto;margin:0">
+        <span class="muted">Als Standard-Empfänger speichern (neue Rechnungen damit vorausfüllen)</span>
       </label>
     </div>
 
@@ -172,14 +179,21 @@ async function loadCustomer(id) {
     if (!resp.ok) return;
     const d = await resp.json();
     document.querySelector('[name=buyer_name]').value = d.name || '';
+    document.querySelector('[name=buyer_extra]').value = d.extra || '';
     document.querySelector('[name=buyer_street]').value = d.street || '';
+    document.querySelector('[name=buyer_pobox]').value = d.pobox || '';
     document.querySelector('[name=buyer_postcode]').value = d.postcode || '';
     document.querySelector('[name=buyer_city]').value = d.city || '';
     document.querySelector('[name=buyer_country]').value = d.country || 'DE';
     document.querySelector('[name=buyer_tax_id]').value = d.tax_id || '';
     document.querySelector('[name=buyer_email]').value = d.email || '';
     document.querySelector('[name=buyer_reference]').value = d.reference || '';
+    pruefeAdresse();
   } catch(e) {}
 }
+// Standard-Empfänger gleich einsetzen
+const auswahl = document.getElementById('customer_select');
+if (auswahl) loadCustomer(auswahl.value);
 </script>
+{% include "_adresse_js.html" %}
 {% endblock %}

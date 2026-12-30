@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import hashlib
 import shutil
 import sys
 from datetime import date
@@ -275,6 +276,36 @@ def _init_company_files(c: Company) -> None:
         )
 
 
+# --- Vorlagen aktualisieren ---------------------------------------------
+# SHA-256 aller früher ausgelieferten Rechnungsvorlagen (Zeilenenden als \n).
+_ALTE_VORLAGEN = {
+    "25705a55d835748e413b318dd8421f828f1bca5fb150e6fd9e7bf307a822c95c",
+    "c87eb46f7eca953108e446a2aefc004930f6ce8136695fbbf937f7325b27c100",
+    "a56f6f9342623a7f6315831d702135a9e8e057fc3db1c7382ec87b92217f161c",
+    "fcdbda2dcd33150cac279f593e7a1a94d9f7c9c513f1545c51c0b44f8bd82a01",
+    "6d4b7f0fbdb18e6e8ac8e4fcc487d2d862b52db0268df712e14aa25eb523c7bd",
+    "c9325302e6e7178e767e7ab2fac010d03884e8ffa7cc5f126c80cc2e22c7f600",
+    "06d28c0582a0d5b6bb1346fbbdcb344007f6ca71c3ee88d2b57fdc01a640cbe8",
+    "2838e645985e0bdc26c135971ba633687034a379fa4fff028471666c34b9f2ab",
+    "bde24baefbe0303ea938ff338b0efd883c98f0b85acf33f598797b62f2007211",
+    "fd70b80cb08c20de637d7f39b85cd50c1e3251c1fd93139e2e2b7233e8f644e8",
+    "c06c70824e3da3654b81ce9ac7a4ab5d01815d495ce446b7efa55a8a3382de34",
+}
+
+
+def _vorlagen_aktualisieren() -> None:
+    """Jede Firma hat eigene Kopien der Vorlagen. Unveränderte Kopien einer
+    älteren Version ersetzen, vom Nutzer angepasste nicht anfassen."""
+    for c in list_companies():
+        for neu in _bundled_template_dir().glob("*.html"):
+            kopie = c.templates_dir / neu.name
+            if not kopie.is_file():
+                continue
+            inhalt = kopie.read_bytes().replace(b"\r\n", b"\n")
+            if hashlib.sha256(inhalt).hexdigest() in _ALTE_VORLAGEN:
+                shutil.copy(neu, kopie)
+
+
 # --- Legacy-Migration: alte seller.json -> erste Firma ------------------
 def _migrate_legacy() -> None:
     legacy = DATA_DIR / "seller.json"
@@ -298,6 +329,7 @@ def _migrate_legacy() -> None:
 
 
 _migrate_legacy()
+_vorlagen_aktualisieren()
 
 
 # --- Legacy-Interface fuer DB-URL ---------------------------------------

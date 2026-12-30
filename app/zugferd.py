@@ -15,7 +15,19 @@ from xml.sax.saxutils import escape
 
 from facturx import generate_from_binary
 
+from .adresse import zusatzzeilen, zustellzeile
 from .models import Invoice
+
+
+def _buyer_lines(inv: Invoice) -> str:
+    """Adresszeilen BT-50, BT-51 und BT-163. EN 16931 kennt nur drei, deshalb
+    stehen ab der zweiten Zusatzzeile alle weiteren gemeinsam in der dritten."""
+    zusatz = zusatzzeilen(inv.buyer_extra)
+    zeilen = [zustellzeile(inv.buyer_street, inv.buyer_pobox), *zusatz[:1]]
+    if zusatz[1:]:
+        zeilen.append(", ".join(zusatz[1:]))
+    return "".join(f"<ram:{tag}>{escape(z)}</ram:{tag}>"
+                   for tag, z in zip(("LineOne", "LineTwo", "LineThree"), zeilen))
 
 
 def _fmt(d: Decimal) -> str:
@@ -155,7 +167,7 @@ def build_xml(inv: Invoice) -> bytes:
         <ram:Name>{escape(inv.buyer_name)}</ram:Name>
         <ram:PostalTradeAddress>
           <ram:PostcodeCode>{escape(inv.buyer_postcode)}</ram:PostcodeCode>
-          <ram:LineOne>{escape(inv.buyer_street)}</ram:LineOne>
+          {_buyer_lines(inv)}
           <ram:CityName>{escape(inv.buyer_city)}</ram:CityName>
           <ram:CountryID>{escape(inv.buyer_country)}</ram:CountryID>
         </ram:PostalTradeAddress>

@@ -108,7 +108,7 @@ _TEMPLATE = r"""<!doctype html>
   <div class="overlay buyer" style="%BUYER_CSS%">
     <div class="content">
       <strong>{{ inv.buyer_name }}</strong><br>
-      {{ inv.buyer_street }}<br>
+      {% for zeile in inv.buyer_address_lines %}{{ zeile }}<br>{% endfor %}
       {{ inv.buyer_postcode }} {{ inv.buyer_city }}
       {% if inv.buyer_country and inv.buyer_country != "DE" %}<br>{{ inv.buyer_country }}{% endif %}
       {% if inv.buyer_tax_id %}<br><span style="color:%MUTED_COLOR%">USt-IdNr.: {{ inv.buyer_tax_id }}</span>{% endif %}

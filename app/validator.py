@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 from decimal import Decimal
 
+from .adresse import adressfehler
 from .config import Company
 from .schemas import InvoiceIn
 
@@ -69,8 +70,7 @@ def check_invoice(data: InvoiceIn, company: Company) -> list[str]:
         errors.append("BR-07: Name des Rechnungsempfängers fehlt (BT-44, § 14 Abs. 4 Nr. 1 UStG)")
 
     # --- BR-11: Empfänger-Adresse ---
-    if not data.buyer_street:
-        errors.append("BR-11: Straße des Empfängers fehlt (BT-50)")
+    errors.extend(adressfehler(data.buyer_extra, data.buyer_street, data.buyer_pobox))
     if not data.buyer_postcode:
         errors.append("BR-11: PLZ des Empfängers fehlt (BT-53)")
     if not data.buyer_city:

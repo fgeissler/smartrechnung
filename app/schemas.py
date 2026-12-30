@@ -20,7 +20,9 @@ class InvoiceIn(BaseModel):
     currency: str = "EUR"
 
     buyer_name: str
-    buyer_street: str
+    buyer_extra: str = ""   # c/o, Abteilung usw., je Zeile eine Angabe
+    buyer_street: str = ""  # Straße oder Postfach, geprüft in validator.py
+    buyer_pobox: str = ""
     buyer_postcode: str
     buyer_city: str
     buyer_country: str = "DE"

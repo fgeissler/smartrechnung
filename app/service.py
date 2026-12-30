@@ -38,6 +38,9 @@ def _fixed(value, places: int) -> str:
 
 
 def _invoice_payload(inv: Invoice) -> dict:
+    # Zusatz und Postfach nur, wenn vorhanden: So bleiben die Hashes von
+    # Rechnungen aus Versionen vor 1.0.6 gültig.
+    adresse = {k: v for k, v in (("extra", inv.buyer_extra), ("pobox", inv.buyer_pobox)) if v}
     # Die Stellenzahlen entsprechen den Numeric-Spalten in models.py.
     return {
         "number": inv.invoice_number,
@@ -50,7 +53,7 @@ def _invoice_payload(inv: Invoice) -> dict:
             "name": inv.buyer_name, "street": inv.buyer_street,
             "postcode": inv.buyer_postcode, "city": inv.buyer_city,
             "country": inv.buyer_country, "tax_id": inv.buyer_tax_id,
-            "reference": inv.buyer_reference,
+            "reference": inv.buyer_reference, **adresse,
         },
         "items": [
             {"pos": it.position, "description": it.description, "quantity": _fixed(it.quantity, 3),
@@ -94,6 +97,7 @@ def _build_invoice_entity(data: InvoiceIn, company: Company) -> Invoice:
         seller_iban=company.seller_iban, seller_bic=company.seller_bic,
         seller_bank=company.seller_bank,
         buyer_name=data.buyer_name, buyer_street=data.buyer_street,
+        buyer_extra=data.buyer_extra, buyer_pobox=data.buyer_pobox,
         buyer_postcode=data.buyer_postcode, buyer_city=data.buyer_city,
         buyer_country=data.buyer_country, buyer_tax_id=data.buyer_tax_id,
         buyer_email=data.buyer_email, buyer_reference=data.buyer_reference,

@@ -66,7 +66,7 @@
     {{ inv.seller_name }} · {{ inv.seller_street }} · {{ inv.seller_postcode }} {{ inv.seller_city }}
   </div>
   <strong>{{ inv.buyer_name }}</strong><br>
-  {{ inv.buyer_street }}<br>
+  {% for zeile in inv.buyer_address_lines %}{{ zeile }}<br>{% endfor %}
   {{ inv.buyer_postcode }} {{ inv.buyer_city }}<br>
   {% if inv.buyer_country and inv.buyer_country != "DE" %}{{ inv.buyer_country }}<br>{% endif %}
   {% if inv.buyer_tax_id %}<span style="color:{{ branding.muted_color }}">USt-IdNr.: {{ inv.buyer_tax_id }}</span>{% endif %}

@@ -5,6 +5,7 @@ from typing import Optional
 from sqlalchemy import Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from .adresse import adresszeilen
 from .db import Base
 
 
@@ -40,7 +41,9 @@ class Invoice(Base):
 
     # Kaeufer
     buyer_name: Mapped[str] = mapped_column(String(255))
+    buyer_extra: Mapped[str] = mapped_column(Text, default="")  # c/o, Abteilung; je Zeile eine Angabe
     buyer_street: Mapped[str] = mapped_column(String(255))
+    buyer_pobox: Mapped[str] = mapped_column(String(64), default="")  # Postfach statt Straße
     buyer_postcode: Mapped[str] = mapped_column(String(16))
     buyer_city: Mapped[str] = mapped_column(String(128))
     buyer_country: Mapped[str] = mapped_column(String(2), default="DE")
@@ -69,6 +72,10 @@ class Invoice(Base):
     xml_path: Mapped[str] = mapped_column(String(512), default="")
     # EPC-QR-Code (Giro-Code) als PNG - optional, nur wenn Firma aktiviert hat
     qr_code_filename: Mapped[str] = mapped_column(String(256), default="")
+
+    @property
+    def buyer_address_lines(self) -> list[str]:
+        return adresszeilen(self.buyer_extra, self.buyer_street, self.buyer_pobox)
 
     items: Mapped[list["InvoiceItem"]] = relationship(
         back_populates="invoice", cascade="all, delete-orphan", order_by="InvoiceItem.position"
@@ -118,7 +125,9 @@ class Customer(Base):
     display_name: Mapped[str] = mapped_column(String(255))  # nur fuer Anzeige im Dropdown
 
     name: Mapped[str] = mapped_column(String(255))
+    extra: Mapped[str] = mapped_column(Text, default="")
     street: Mapped[str] = mapped_column(String(255))
+    pobox: Mapped[str] = mapped_column(String(64), default="")
     postcode: Mapped[str] = mapped_column(String(16))
     city: Mapped[str] = mapped_column(String(128))
     country: Mapped[str] = mapped_column(String(2), default="DE")
@@ -129,6 +138,11 @@ class Customer(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     last_used_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     use_count: Mapped[int] = mapped_column(Integer, default=0)
+    is_default: Mapped[bool] = mapped_column(default=False)  # füllt neue Rechnungen vor
+
+    @property
+    def address_lines(self) -> list[str]:
+        return adresszeilen(self.extra, self.street, self.pobox)
 
 
 class IncomingInvoice(Base):

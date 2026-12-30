@@ -6,7 +6,7 @@ import io
 import os
 import sys
 import zipfile
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Optional
 
@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import validator as preflight
+from .adresse import adressfehler, postfach_nummer, zusatzzeilen
 from .branding import load_branding, save_branding, list_templates
 from .config import (
     COMPANIES_DIR, Company, create_company, delete_company,
@@ -32,6 +33,7 @@ from . import mailer
 from .models import Customer, IncomingInvoice, Invoice
 from .schemas import InvoiceIn, InvoiceItemIn
 from .sicherheit import LokalerSchutz, freier_stamm, sicherer_dateiname
+from .zahlen import zahl
 from .service import (
     InvoiceNumberTakenError, SellerNotConfiguredError,
     create_invoice, create_invoice_from_pdf, verify_chain,
@@ -52,6 +54,19 @@ with engine.begin() as conn:
     if "qr_code_filename" not in cols:
         conn.exec_driver_sql("ALTER TABLE invoices ADD COLUMN qr_code_filename VARCHAR(256) DEFAULT ''")
 
+    if "buyer_extra" not in cols:
+        conn.exec_driver_sql("ALTER TABLE invoices ADD COLUMN buyer_extra TEXT NOT NULL DEFAULT ''")
+    if "buyer_pobox" not in cols:
+        conn.exec_driver_sql("ALTER TABLE invoices ADD COLUMN buyer_pobox VARCHAR(64) NOT NULL DEFAULT ''")
+
+    cols = {r[1] for r in conn.exec_driver_sql("PRAGMA table_info(customers)").fetchall()}
+    if "extra" not in cols:
+        conn.exec_driver_sql("ALTER TABLE customers ADD COLUMN extra TEXT NOT NULL DEFAULT ''")
+    if "pobox" not in cols:
+        conn.exec_driver_sql("ALTER TABLE customers ADD COLUMN pobox VARCHAR(64) NOT NULL DEFAULT ''")
+    if "is_default" not in cols:
+        conn.exec_driver_sql("ALTER TABLE customers ADD COLUMN is_default BOOLEAN NOT NULL DEFAULT 0")
+
     # Kunden-Tabelle wird durch Base.metadata.create_all automatisch angelegt,
     # falls sie noch nicht existiert (Upgrade-Pfad für bestehende DBs).
 
@@ -59,6 +74,7 @@ with engine.begin() as conn:
 app = FastAPI(title="E-Rechnung", docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(LokalerSchutz)
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+templates.env.filters["zahl"] = zahl
 
 LOGO_ENDUNGEN = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"}
 
@@ -148,7 +164,7 @@ async def unexpected_err(request: Request, exc: Exception):
 # --- Startseite / Weiche --------------------------------------------------
 @app.get("/ueber")
 def about_page(request: Request):
-    return _render(request, "about.html", {"version": "1.0.5"})
+    return _render(request, "about.html", {"version": "1.0.6"})
 
 
 @app.get("/einrichtung")
@@ -410,20 +426,51 @@ def _parse_items(form) -> list[InvoiceItemIn]:
     return items
 
 
+def _parse_buyer(form) -> dict:
+    """Empfängerfelder aus Rechnungs- und Kundenformular. Die Schlüssel
+    heißen wie die Spalten in Customer."""
+    d = {k: (form.get(f"buyer_{k}") or "").strip()
+         for k in ("name", "street", "postcode", "city", "country", "tax_id", "email", "reference")}
+    d["country"] = d["country"].upper() or "DE"
+    d["extra"] = "\n".join(zusatzzeilen(form.get("buyer_extra") or ""))
+    d["pobox"] = postfach_nummer(form.get("buyer_pobox") or "")
+    return d
+
+
+def _set_default_customer(db: Session, cust: Customer) -> None:
+    """Höchstens ein Standard-Empfänger pro Firma."""
+    db.query(Customer).filter(Customer.company_slug == cust.company_slug).update({"is_default": False})
+    cust.is_default = True
+
+
+def _remember_customer(db: Session, c: Company, buyer: dict, cust_id: str, make_default: bool) -> None:
+    """Empfänger einer Rechnung speichern. Ein im Formular ausgewählter Kunde
+    wird aktualisiert, solange der Name gleich bleibt."""
+    own = db.query(Customer).filter(Customer.company_slug == c.slug, Customer.name == buyer["name"])
+    cust = own.filter(Customer.id == int(cust_id)).first() if cust_id.isdigit() else None
+    if cust is None:
+        cust = own.filter(*[getattr(Customer, k) == buyer[k]
+                            for k in ("extra", "street", "pobox", "postcode", "city")]).first()
+    if cust is None:
+        cust = Customer(company_slug=c.slug, use_count=0)
+        db.add(cust)
+    for k, v in buyer.items():
+        setattr(cust, k, v)
+    cust.display_name = buyer["name"]
+    cust.use_count += 1
+    cust.last_used_at = datetime.utcnow()
+    if make_default:
+        _set_default_customer(db, cust)
+    db.commit()
+
+
 def _parse_invoice_in(form) -> InvoiceIn:
     return InvoiceIn(
         invoice_number=form["invoice_number"],
         issue_date=form["issue_date"],
         delivery_date=form.get("delivery_date") or form["issue_date"],
         due_date=form["due_date"],
-        buyer_name=form["buyer_name"],
-        buyer_street=form["buyer_street"],
-        buyer_postcode=form["buyer_postcode"],
-        buyer_city=form["buyer_city"],
-        buyer_country=form.get("buyer_country") or "DE",
-        buyer_tax_id=form.get("buyer_tax_id") or "",
-        buyer_email=form.get("buyer_email") or "",
-        buyer_reference=form.get("buyer_reference") or "",
+        **{f"buyer_{k}": v for k, v in _parse_buyer(form).items()},
         items=_parse_items(form),
         notes=form.get("notes") or "",
         payment_terms=form.get("payment_terms") or "Zahlbar innerhalb von 14 Tagen ohne Abzug.",
@@ -479,6 +526,10 @@ async def new_invoice_submit(request: Request, db: Session = Depends(get_db)):
         inv.reverse_charge = data.reverse_charge
         db.commit()
 
+        if form.get("save_customer") or form.get("default_customer"):
+            _remember_customer(db, c, _parse_buyer(form), form.get("customer_id") or "",
+                               bool(form.get("default_customer")))
+
     except InvoiceNumberTakenError as e:
         return _err_page(request, "Rechnungsnummer bereits vergeben", str(e), 409)
     except SellerNotConfiguredError as e:
@@ -504,6 +555,61 @@ def customers_list(request: Request, db: Session = Depends(get_db)):
     return _render(request, "customers.html", {"customers_list": rows})
 
 
+def _own_customer(cust_id: int, c: Optional[Company], db: Session) -> Customer:
+    cust = db.get(Customer, cust_id)
+    if not cust or not c or cust.company_slug != c.slug:
+        raise HTTPException(404)
+    return cust
+
+
+@app.get("/kunden/neu")
+def customer_new_form(request: Request):
+    return _render(request, "customer_form.html", {"cust": None, "form_action": "/kunden/neu"})
+
+
+@app.get("/kunden/{cust_id}/bearbeiten")
+def customer_edit_form(cust_id: int, request: Request, db: Session = Depends(get_db)):
+    cust = _own_customer(cust_id, active_company(request), db)
+    return _render(request, "customer_form.html",
+                   {"cust": cust, "form_action": f"/kunden/{cust.id}/bearbeiten"})
+
+
+async def _save_customer_form(request: Request, db: Session, c: Company, cust: Customer):
+    form = await request.form()
+    buyer = _parse_buyer(form)
+    fehler = [f"{titel} fehlt" for k, titel in (("name", "Name"), ("postcode", "PLZ"), ("city", "Ort"))
+              if not buyer[k]]
+    fehler += adressfehler(buyer["extra"], buyer["street"], buyer["pobox"])
+    if fehler:
+        return _render(request, "error.html", {
+            "title": "Kunde unvollständig", "message": "Bitte korrigiere die folgenden Punkte:",
+            "issues": fehler}, status_code=400)
+    for k, v in buyer.items():
+        setattr(cust, k, v)
+    cust.display_name = buyer["name"]
+    if form.get("is_default"):
+        _set_default_customer(db, cust)
+    else:
+        cust.is_default = False
+    db.add(cust)
+    db.commit()
+    return RedirectResponse("/kunden", status_code=303)
+
+
+@app.post("/kunden/neu")
+async def customer_new_save(request: Request, db: Session = Depends(get_db)):
+    c = active_company(request)
+    if not c:
+        raise HTTPException(400, "Keine Firma ausgewählt.")
+    return await _save_customer_form(request, db, c, Customer(company_slug=c.slug, use_count=0))
+
+
+@app.post("/kunden/{cust_id}/bearbeiten")
+async def customer_edit_save(cust_id: int, request: Request, db: Session = Depends(get_db)):
+    c = active_company(request)
+    return await _save_customer_form(request, db, c, _own_customer(cust_id, c, db))
+
+
 @app.post("/kunden/{cust_id}/löschen")
 def customer_delete(cust_id: int, request: Request, db: Session = Depends(get_db)):
     c = active_company(request)
@@ -524,6 +630,7 @@ def customer_json(cust_id: int, request: Request, db: Session = Depends(get_db))
         raise HTTPException(404)
     return {
         "name": cust.name, "street": cust.street,
+        "extra": cust.extra, "pobox": cust.pobox,
         "postcode": cust.postcode, "city": cust.city,
         "country": cust.country, "tax_id": cust.tax_id,
         "email": cust.email, "reference": cust.reference,

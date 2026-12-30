@@ -326,7 +326,7 @@ def render_invoice_pdf_from_template(template_pdf: bytes,
     if buyer_rect:
         buyer_lines = [
             inv.buyer_name,
-            inv.buyer_street,
+            *(z.replace("℅", "c/o") for z in inv.buyer_address_lines),
             f"{inv.buyer_postcode} {inv.buyer_city}",
         ]
         if inv.buyer_country and inv.buyer_country != "DE":
@@ -335,11 +335,12 @@ def render_invoice_pdf_from_template(template_pdf: bytes,
             buyer_lines.append(f"USt-IdNr.: {inv.buyer_tax_id}")
         # Zeilenweise schreiben, mit base_font_size und line_height 1.3
         bfs = 10.0
+        # Lange Adressen kleiner setzen statt abschneiden: PLZ und Ort stehen unten.
+        platz = buyer_rect.height + 2 * bfs * 1.3
+        bfs = min(bfs, platz / (len(buyer_lines) * 1.3))
         lh = bfs * 1.3
         y = buyer_rect.y0
         for line in buyer_lines:
-            if y + lh > buyer_rect.y1 + lh * 2:
-                break
             _write_at(page,
                       fitz.Rect(buyer_rect.x0, y, buyer_rect.x1 + 100, y + lh + 1),
                       line, fontname="helv", fontsize=bfs,

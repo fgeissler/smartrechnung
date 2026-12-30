@@ -27,6 +27,7 @@ from .branding import load_branding
 from .config import Company, DATA_DIR
 from .models import Invoice
 from .sicherheit import sicherer_dateiname
+from .zahlen import zahl
 
 
 # Playwright's sync API kann nicht im FastAPI-asyncio-Loop laufen.
@@ -59,10 +60,7 @@ def _fmt_date(d: date) -> str:
 
 
 def _fmt_qty(v) -> str:
-    q = Decimal(v).normalize()
-    if q == q.to_integral():
-        return str(q.quantize(Decimal("1")))
-    return f"{q:.3f}".rstrip("0").rstrip(".")
+    return zahl(v, 3, 0)
 
 
 def render_invoice_pdf(inv: Invoice, company: Company) -> bytes:
