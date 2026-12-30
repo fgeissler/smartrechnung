@@ -82,3 +82,52 @@ def test_dateinamen(tmp_path):
     assert sicherer_dateiname("RE-2027/001 a") == "RE-2027-001_a"
     (tmp_path / "R-1.xml").touch()
     assert freier_stamm(tmp_path, "R-1", (".pdf", ".xml")) == "R-1-2"
+
+
+def test_firma_nur_aus_vorhandenen_ordnern(firma):
+    import unicodedata
+    for slug in ("..", ".", "", "a/b", f"../companies/{firma.slug}", f"{firma.slug}/", f"{firma.slug}\x00"):
+        assert config.get_company(slug) is None
+    c = config.create_company({"display_name": "Größe Übung GmbH"})
+    for form in ("NFC", "NFD"):
+        assert config.get_company(unicodedata.normalize(form, c.slug)).slug == c.slug
+
+
+def test_firma_wechseln(client, firma):
+    r = client.post("/firma/wechseln", data={"slug": firma.slug}, headers=EIGEN)
+    assert r.headers["location"] == "/" and firma.slug in r.headers["set-cookie"]
+    r = client.post("/firma/wechseln", data={"slug": "../x"}, headers=EIGEN)
+    assert "set-cookie" not in r.headers
+
+
+@pytest.mark.parametrize("fehler, text", [
+    (PermissionError(13, "geheim", "/pfad/geheim"), "Keine Schreibrechte"),
+    (OSError(28, "geheim"), "Datenträger ist voll"),
+    (OSError(5, "geheim"), "startup.log")])
+def test_speichern_ohne_technische_details(client, monkeypatch, tmp_path, fehler, text):
+    import shutil
+    from datetime import date
+
+    from app.db import SessionLocal
+    from app.models import Invoice
+
+    c = config.create_company({
+        "display_name": "Speichern", "seller_name": "Speichern GmbH", "seller_street": "S 1",
+        "seller_postcode": "10115", "seller_city": "Berlin", "seller_email": "x@example.org",
+        "seller_tax_id": "DE999999999", "seller_iban": "DE89370400440532013000", "save_folder": str(tmp_path)})
+    client.cookies.set("active_company", c.slug)
+    heute = date.today().isoformat()
+    r = client.post("/neu", headers=EIGEN, data={
+        "invoice_number": "S-1", "issue_date": heute, "delivery_date": heute, "due_date": heute,
+        "buyer_name": "Muster GmbH", "buyer_street": "Weg 1", "buyer_postcode": "12345", "buyer_city": "Musterstadt",
+        "buyer_country": "DE", "desc_1": "Beratung", "qty_1": "1", "unit_1": "HUR", "price_1": "100", "tax_1": "19"})
+    assert r.status_code == 303, r.text
+    with SessionLocal() as s:
+        nr = s.query(Invoice).filter(Invoice.company_slug == c.slug).one().id
+
+    def kopieren(*_):
+        raise fehler
+    monkeypatch.setattr(shutil, "copy2", kopieren)
+    r = client.post(f"/rechnung/{nr}/speichern?oeffnen=false", headers=EIGEN)
+    assert r.status_code == 500 and text in r.json()["error"] and "geheim" not in r.text
+    assert "geheim" in (config.DATA_DIR / "startup.log").read_text(encoding="utf-8")

@@ -17,6 +17,7 @@ import os
 import re
 import hashlib
 import shutil
+import unicodedata
 import sys
 from datetime import date
 from pathlib import Path
@@ -214,11 +215,14 @@ def list_companies() -> list[Company]:
 
 
 def _company_dir(slug: str) -> Optional[Path]:
-    """Ordner einer Firma oder None. Der Name kommt aus URL oder Cookie und
-    darf nicht aus COMPANIES_DIR hinausführen."""
-    if not slug or slug in {".", ".."} or re.search(r"[/\\:\x00]", slug):
+    """Ordner einer Firma oder None. Der Name kommt aus URL oder Cookie. Er wird
+    nur mit den vorhandenen Ordnern verglichen und nie selbst zum Pfad."""
+    if not COMPANIES_DIR.exists():
         return None
-    return COMPANIES_DIR / slug
+    # Umlaute speichern manche Dateisysteme zerlegt (u + Punkte)
+    gesucht = unicodedata.normalize("NFC", slug)
+    return next((p for p in COMPANIES_DIR.iterdir()
+                 if unicodedata.normalize("NFC", p.name) == gesucht and p.is_dir()), None)
 
 
 def get_company(slug: str) -> Optional[Company]:
@@ -229,7 +233,7 @@ def get_company(slug: str) -> Optional[Company]:
     if not seller.exists():
         return None
     data = json.loads(seller.read_text(encoding="utf-8"))
-    return Company(slug, data)
+    return Company(p.name, data)
 
 
 def create_company(form_data: dict) -> Company:
@@ -252,15 +256,16 @@ def create_company(form_data: dict) -> Company:
 def delete_company(slug: str) -> None:
     """Entfernt die Firma aus der App. Der Ordner mit den Rechnungen bleibt
     unter "geloeschte-firmen" erhalten (Aufbewahrungspflicht)."""
-    if get_company(slug) is None:
+    c = get_company(slug)
+    if c is None:
         return
     archiv = DATA_DIR / "geloeschte-firmen"
     archiv.mkdir(exist_ok=True)
-    name = f"{slug}-{date.today().isoformat()}"
+    name = f"{c.slug}-{date.today().isoformat()}"
     ziel, n = archiv / name, 2
     while ziel.exists():
         ziel, n = archiv / f"{name}-{n}", n + 1
-    shutil.move(str(_company_dir(slug)), str(ziel))
+    shutil.move(str(COMPANIES_DIR / c.slug), str(ziel))
 
 
 def _bundled_template_dir() -> Path:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import io
 import os
 import sys
@@ -36,7 +37,7 @@ from .models import Article, Customer, IncomingInvoice, Invoice
 from .schemas import InvoiceIn, InvoiceItemIn
 from .sicherheit import LokalerSchutz, freier_stamm, sicherer_dateiname
 from .bank import bank_zu, iban_fehler, normalisiert
-from .nummern import formatiere
+from .nummern import format_fehler, formatiere
 from .zahlen import zahl
 from .service import (
     InvoiceNumberTakenError, SellerNotConfiguredError,
@@ -153,19 +154,23 @@ async def validation_err(request: Request, exc: RequestValidationError):
                      f"Bitte prüfe das Feld: {loc}. ({msg})", 400)
 
 
-@app.exception_handler(Exception)
-async def unexpected_err(request: Request, exc: Exception):
-    # Vollen Fehler in die startup.log schreiben, damit wir ihn sehen
+def _protokolliere(art: str) -> None:
+    """Schreibt den aktuellen Fehler vollständig in die startup.log."""
     try:
         import traceback as _tb
         from .config import DATA_DIR
         import time as _time
         with open(DATA_DIR / "startup.log", "a", encoding="utf-8") as f:
-            f.write(f"[{_time.strftime('%Y-%m-%d %H:%M:%S')}] [HTTP-FEHLER]\n")
+            f.write(f"[{_time.strftime('%Y-%m-%d %H:%M:%S')}] [{art}]\n")
             f.write(_tb.format_exc())
             f.write("\n")
     except Exception:
         pass
+
+
+@app.exception_handler(Exception)
+async def unexpected_err(request: Request, exc: Exception):
+    _protokolliere("HTTP-FEHLER")
     short = str(exc)[:500] or type(exc).__name__
     return _err_page(
         request, "Technischer Fehler",
@@ -179,7 +184,7 @@ async def unexpected_err(request: Request, exc: Exception):
 # --- Startseite / Weiche --------------------------------------------------
 @app.get("/ueber")
 def about_page(request: Request):
-    return _render(request, "about.html", {"version": "1.0.8"})
+    return _render(request, "about.html", {"version": "1.0.9"})
 
 
 @app.get("/einrichtung")
@@ -227,8 +232,8 @@ async def switch_company(request: Request):
     form = await request.form()
     slug = form.get("slug", "")
     resp = RedirectResponse("/", status_code=303)
-    if get_company(slug):
-        resp.set_cookie(ACTIVE_COOKIE, slug, max_age=60 * 60 * 24 * 365, httponly=True)
+    if c := get_company(slug):
+        resp.set_cookie(ACTIVE_COOKIE, c.slug, max_age=60 * 60 * 24 * 365, httponly=True)
     return resp
 
 
@@ -239,11 +244,7 @@ def companies_page(request: Request):
 
 
 def _nummernformat_fehler(form) -> str:
-    try:
-        formatiere((form.get("number_format") or "").strip() or "{year}-{nn:03d}", 1)
-    except ValueError as e:
-        return str(e)
-    return ""
+    return format_fehler((form.get("number_format") or "").strip() or "{year}-{nn:03d}")
 
 
 @app.get("/iban-pruefung")
@@ -263,10 +264,9 @@ def number_preview(format: str = "", next: str = "1"):
     """Beispiel für die Formulare: die nächsten beiden Rechnungsnummern."""
     n = max(1, int(next)) if next.isascii() and next.isdigit() and len(next) < 10 else 1
     fmt = format.strip() or "{year}-{nn:03d}"
-    try:
-        return {"ok": True, "beispiele": [formatiere(fmt, n), formatiere(fmt, n + 1)]}
-    except ValueError as e:
-        return {"ok": False, "fehler": str(e)}
+    if fehler := format_fehler(fmt):
+        return {"ok": False, "fehler": fehler}
+    return {"ok": True, "beispiele": [formatiere(fmt, n), formatiere(fmt, n + 1)]}
 
 
 @app.get("/firmen/neu")
@@ -383,7 +383,7 @@ async def company_edit_save(slug: str, request: Request):
         current["logo_filename"] = safe
         save_branding(c, current)
 
-    return RedirectResponse(f"/firmen/{slug}", status_code=303)
+    return RedirectResponse(f"/firmen/{c.slug}", status_code=303)
 
 
 @app.get("/firmen/{slug}/vorlage-aus-pdf")
@@ -1151,8 +1151,15 @@ def invoice_save_to_downloads(inv_id: int, format: str = "pdf",
     try:
         if not dst.exists() or dst.stat().st_size != src.stat().st_size:
             shutil.copy2(src, dst)
-    except Exception as e:
-        return JSONResponse({"ok": False, "error": f"Kopieren fehlgeschlagen: {e}"},
+    except OSError as e:
+        _protokolliere("SPEICHERN")
+        if isinstance(e, PermissionError):
+            grund = "Keine Schreibrechte im Ordner, oder die Datei ist gerade geöffnet."
+        elif e.errno == errno.ENOSPC:
+            grund = "Der Datenträger ist voll."
+        else:
+            grund = "Details stehen in Documents/SmartRechnung/startup.log."
+        return JSONResponse({"ok": False, "error": f"Die Rechnung konnte nicht gespeichert werden. {grund}"},
                             status_code=500)
 
     if oeffnen:

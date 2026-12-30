@@ -10,24 +10,37 @@ from typing import Optional
 PLATZHALTER = ("year", "yy", "month", "mm", "nn")
 
 
-def _teile(fmt: str) -> list[tuple[str, Optional[str], str]]:
-    """Zerlegt das Format in (Text, Platzhalter, Breite) und prüft es."""
+def _zerlege(fmt: str) -> tuple[list[tuple[str, Optional[str], str]], str]:
+    """Zerlegt das Format in (Text, Platzhalter, Breite). Dazu ein Hinweis für
+    den Benutzer, wenn es nicht stimmt, sonst ein leerer Text."""
     try:
         roh = list(Formatter().parse(fmt))
     except ValueError:
-        raise ValueError("Die geschweiften Klammern passen nicht zusammen.") from None
+        return [], "Die geschweiften Klammern passen nicht zusammen."
     teile = []
     for text, feld, breite, umwandlung in roh:
         if feld is not None:
             if feld not in PLATZHALTER or umwandlung:
-                raise ValueError(f"Unbekannter Platzhalter {{{feld}}}. Möglich sind "
-                                 + ", ".join(f"{{{p}}}" for p in PLATZHALTER) + ".")
+                return [], (f"Unbekannter Platzhalter {{{feld}}}. Möglich sind "
+                            + ", ".join(f"{{{p}}}" for p in PLATZHALTER) + ".")
             if not re.fullmatch(r"(0?[1-9]?d?)", breite or ""):
-                raise ValueError(f"Unbekannte Angabe „{breite}“ bei {{{feld}}}. "
-                                 "Beispiel für vier Stellen: {nn:04d}")
+                return [], (f"Unbekannte Angabe „{breite}“ bei {{{feld}}}. "
+                            "Beispiel für vier Stellen: {nn:04d}")
         teile.append((text, feld, breite or ""))
     if not any(feld == "nn" for _, feld, _ in teile):
-        raise ValueError("Die laufende Nummer {nn} fehlt. Sonst bekäme jede Rechnung dieselbe Nummer.")
+        return [], "Die laufende Nummer {nn} fehlt. Sonst bekäme jede Rechnung dieselbe Nummer."
+    return teile, ""
+
+
+def format_fehler(fmt: str) -> str:
+    """Hinweis für den Benutzer oder leerer Text, wenn das Format stimmt."""
+    return _zerlege(fmt)[1]
+
+
+def _teile(fmt: str) -> list[tuple[str, Optional[str], str]]:
+    teile, fehler = _zerlege(fmt)
+    if fehler:
+        raise ValueError(fehler)
     return teile
 
 
