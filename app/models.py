@@ -145,6 +145,21 @@ class Customer(Base):
         return adresszeilen(self.extra, self.street, self.pobox)
 
 
+class Article(Base):
+    """Wiederkehrende Position (Artikel oder Leistung) pro Firma. Dient nur
+    zum Ausfüllen des Formulars, Rechnungen behalten ihre eigenen Werte."""
+
+    __tablename__ = "articles"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    company_slug: Mapped[str] = mapped_column(String(128), index=True, default="")
+    name: Mapped[str] = mapped_column(String(120))  # nur für die Auswahl
+    description: Mapped[str] = mapped_column(Text)  # steht auf der Rechnung
+    unit: Mapped[str] = mapped_column(String(8), default="C62")
+    unit_price: Mapped[Decimal] = mapped_column(Numeric(14, 4), default=0)
+    tax_rate: Mapped[Decimal] = mapped_column(Numeric(5, 2), default=19)
+
+
 class IncomingInvoice(Base):
     """Eingehende E-Rechnung (vom Kunden/Lieferanten empfangen). Wird
     GoBD-konform archiviert. Die XML wird gespeichert, geparst und die

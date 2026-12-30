@@ -110,7 +110,7 @@
   {% for it in items %}
     <tr>
       <td>{{ it.position }}</td>
-      <td>{{ it.description }}</td>
+      <td style="white-space:pre-line">{{ it.description }}</td>
       <td class="num">{{ it.quantity|qty }}</td>
       <td class="num">{{ it.unit_price|money(inv.currency) }}</td>
       <td class="num">{{ '%.0f'|format(it.tax_rate) }} %</td>

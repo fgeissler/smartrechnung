@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Neue Rechnung{% endblock %}
 {% block content %}
+{% from "_position.html" import position %}
+<template id="zeile">{{ position("__N__", articles, EINHEITEN) }}</template>
 <div class="card">
   <h1>Neue Rechnung</h1>
 
@@ -72,26 +74,8 @@
     </div>
 
     <h3>Positionen</h3>
-    <div id="items">
-      <div class="grid-3" data-row="1">
-        <div><label>Beschreibung *</label><input name="desc_1" required></div>
-        <div><label>Menge</label><input name="qty_1" value="1" type="number" step="0.001"></div>
-        <div><label>Einheit</label>
-          <select name="unit_1">
-            <option value="C62">Stück</option><option value="HUR">Stunde</option>
-            <option value="DAY">Tag</option><option value="MTR">Meter</option>
-            <option value="KGM">kg</option><option value="LTR">Liter</option>
-            <option value="XPP">Pauschal</option>
-          </select>
-        </div>
-        <div><label>Einzelpreis (netto)</label><input name="price_1" value="0" type="number" step="0.0001"></div>
-        <div><label>USt-%</label>
-          <select name="tax_1"><option value="19">19 %</option><option value="7">7 %</option><option value="0">0 %</option></select>
-        </div>
-        <div><button type="button" class="btn btn-secondary" onclick="removeRow(this)">&minus;</button></div>
-      </div>
-    </div>
-    <p><button type="button" class="btn btn-secondary" onclick="addRow()">+ Position hinzufuegen</button></p>
+    <div id="items">{{ position(1, articles, EINHEITEN) }}</div>
+    <p><button type="button" class="btn btn-secondary" onclick="addRow()">+ Position hinzufügen</button></p>
 
     <h3>Weitere Angaben</h3>
     {% if active.tax_regime == 'regular' %}
@@ -128,28 +112,22 @@
 </style>
 
 <script>
+const ARTIKEL = {{ articles|tojson }};
 let n = 1;
 function addRow() {
   n += 1;
-  const html = `
-    <div class="grid-3" data-row="${n}">
-      <div><label>Beschreibung *</label><input name="desc_${n}" required></div>
-      <div><label>Menge</label><input name="qty_${n}" value="1" type="number" step="0.001"></div>
-      <div><label>Einheit</label>
-        <select name="unit_${n}">
-          <option value="C62">Stück</option><option value="HUR">Stunde</option>
-          <option value="DAY">Tag</option><option value="MTR">Meter</option>
-          <option value="KGM">kg</option><option value="LTR">Liter</option>
-          <option value="XPP">Pauschal</option>
-        </select>
-      </div>
-      <div><label>Einzelpreis</label><input name="price_${n}" value="0" type="number" step="0.0001"></div>
-      <div><label>USt-%</label>
-        <select name="tax_${n}"><option value="19">19 %</option><option value="7">7 %</option><option value="0">0 %</option></select>
-      </div>
-      <div><button type="button" class="btn btn-secondary" onclick="removeRow(this)">&minus;</button></div>
-    </div>`;
-  document.getElementById("items").insertAdjacentHTML("beforeend", html);
+  document.getElementById("items").insertAdjacentHTML("beforeend",
+    document.getElementById("zeile").innerHTML.replaceAll("__N__", n));
+}
+// Gewählten Artikel in die Zeile übernehmen, die Menge bleibt
+function loadArticle(sel) {
+  const a = ARTIKEL.find(x => String(x.id) === sel.value);
+  if (!a) return;
+  const row = sel.closest("[data-row]"), feld = f => row.querySelector(`[name^=${f}_]`);
+  feld("desc").value = a.description;
+  feld("unit").value = a.unit;
+  feld("price").value = a.unit_price;
+  feld("tax").value = a.tax_rate;
 }
 function removeRow(btn) {
   const row = btn.closest("[data-row]");

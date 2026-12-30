@@ -7,6 +7,7 @@ import os
 import sys
 import zipfile
 from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Optional
 
@@ -30,7 +31,7 @@ from .db import Base, engine, get_db
 from . import einvoice_reader
 from . import einvoice_validator
 from . import mailer
-from .models import Customer, IncomingInvoice, Invoice
+from .models import Article, Customer, IncomingInvoice, Invoice
 from .schemas import InvoiceIn, InvoiceItemIn
 from .sicherheit import LokalerSchutz, freier_stamm, sicherer_dateiname
 from .zahlen import zahl
@@ -75,6 +76,10 @@ app = FastAPI(title="E-Rechnung", docs_url=None, redoc_url=None, openapi_url=Non
 app.add_middleware(LokalerSchutz)
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 templates.env.filters["zahl"] = zahl
+# Mengeneinheiten nach UN/ECE Rec 20
+EINHEITEN = {"C62": "Stück", "HUR": "Stunde", "DAY": "Tag", "MTR": "Meter",
+             "KGM": "kg", "LTR": "Liter", "XPP": "Pauschal"}
+templates.env.globals["EINHEITEN"] = EINHEITEN
 
 LOGO_ENDUNGEN = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"}
 
@@ -182,7 +187,8 @@ def settings_dashboard(request: Request, db: Session = Depends(get_db)):
     c = active_company(request) or companies[0]
     customer_count = db.query(Customer).filter(Customer.company_slug == c.slug).count() if c else 0
     return _render(request, "settings_dashboard.html",
-                   {"customer_count": customer_count})
+                   {"customer_count": customer_count,
+                    "article_count": len(_articles(db, c))})
 
 
 @app.get("/")
@@ -405,15 +411,19 @@ def new_invoice_form(request: Request, db: Session = Depends(get_db)):
     return _render(
         request, "invoice_form.html",
         {"suggested_number": _suggest_next_number(db, c),
-         "customers": customers},
+         "customers": customers,
+         "articles": [{"id": a.id, "name": a.name, "description": a.description,
+                       "unit": a.unit, "unit_price": float(a.unit_price),
+                       "tax_rate": int(a.tax_rate)} for a in _articles(db, c)]},
     )
 
 
 def _parse_items(form) -> list[InvoiceItemIn]:
+    # Die Nummern haben Lücken, wenn im Formular eine Zeile entfernt wurde.
+    nummern = sorted(int(k[5:]) for k in form if k.startswith("desc_") and k[5:].isdigit())
     items = []
-    i = 1
-    while f"desc_{i}" in form:
-        desc = (form.get(f"desc_{i}") or "").strip()
+    for i in nummern:
+        desc = "\n".join((form.get(f"desc_{i}") or "").strip().splitlines())
         if desc:
             items.append(InvoiceItemIn(
                 description=desc,
@@ -422,7 +432,6 @@ def _parse_items(form) -> list[InvoiceItemIn]:
                 unit_price=form.get(f"price_{i}") or "0",
                 tax_rate=form.get(f"tax_{i}") or "19",
             ))
-        i += 1
     return items
 
 
@@ -538,6 +547,87 @@ async def new_invoice_submit(request: Request, db: Session = Depends(get_db)):
         return _err_page(request, "Ungültige Eingabe", str(e), 400)
 
     return RedirectResponse(f"/rechnung/{inv.id}", status_code=303)
+
+
+# --- Artikel und Leistungen ----------------------------------------------
+def _articles(db: Session, c: Company) -> list[Article]:
+    return (db.query(Article).filter(Article.company_slug == c.slug)
+            .order_by(Article.name.asc()).all())
+
+
+def _own_article(art_id: int, c: Optional[Company], db: Session) -> Article:
+    art = db.get(Article, art_id)
+    if not art or not c or art.company_slug != c.slug:
+        raise HTTPException(404)
+    return art
+
+
+@app.get("/artikel")
+def article_list(request: Request, db: Session = Depends(get_db)):
+    c = active_company(request)
+    if not c:
+        return RedirectResponse("/", status_code=303)
+    return _render(request, "article_list.html", {"article_list": _articles(db, c)})
+
+
+@app.get("/artikel/neu")
+def article_new_form(request: Request):
+    if not active_company(request):
+        return RedirectResponse("/", status_code=303)
+    return _render(request, "article_form.html", {"art": None, "form_action": "/artikel/neu"})
+
+
+@app.get("/artikel/{art_id}/bearbeiten")
+def article_edit_form(art_id: int, request: Request, db: Session = Depends(get_db)):
+    art = _own_article(art_id, active_company(request), db)
+    return _render(request, "article_form.html",
+                   {"art": art, "form_action": f"/artikel/{art.id}/bearbeiten"})
+
+
+async def _save_article_form(request: Request, db: Session, art: Article):
+    form = await request.form()
+    name = (form.get("name") or "").strip()[:120]
+    try:
+        preis = Decimal(form.get("unit_price") or "0")
+    except InvalidOperation:
+        preis = Decimal("-1")
+    satz, einheit = form.get("tax_rate") or "0", form.get("unit") or "C62"
+    fehler = []
+    if not name:
+        fehler.append("Der Kurzname fehlt")
+    if not preis.is_finite() or not 0 <= preis < 10**10:
+        fehler.append("Der Einzelpreis ist keine gültige Zahl")
+    if satz not in {"19", "7", "0"} or einheit not in EINHEITEN:
+        fehler.append("Einheit oder Umsatzsteuersatz ist unbekannt")
+    if fehler:
+        return _render(request, "error.html", {
+            "title": "Artikel unvollständig", "message": "Bitte korrigiere die folgenden Punkte:",
+            "issues": fehler}, status_code=400)
+    art.name, art.unit, art.unit_price, art.tax_rate = name, einheit, preis, Decimal(satz)
+    art.description = "\n".join((form.get("description") or "").strip().splitlines()) or name
+    db.add(art)
+    db.commit()
+    return RedirectResponse("/artikel", status_code=303)
+
+
+@app.post("/artikel/neu")
+async def article_new_save(request: Request, db: Session = Depends(get_db)):
+    c = active_company(request)
+    if not c:
+        raise HTTPException(400, "Keine Firma ausgewählt.")
+    return await _save_article_form(request, db, Article(company_slug=c.slug))
+
+
+@app.post("/artikel/{art_id}/bearbeiten")
+async def article_edit_save(art_id: int, request: Request, db: Session = Depends(get_db)):
+    return await _save_article_form(request, db, _own_article(art_id, active_company(request), db))
+
+
+@app.post("/artikel/{art_id}/löschen")
+def article_delete(art_id: int, request: Request, db: Session = Depends(get_db)):
+    db.delete(_own_article(art_id, active_company(request), db))
+    db.commit()
+    return RedirectResponse("/artikel", status_code=303)
 
 
 # --- Details, Downloads --------------------------------------------------

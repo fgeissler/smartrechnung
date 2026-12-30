@@ -19,6 +19,15 @@ from .adresse import zusatzzeilen, zustellzeile
 from .models import Invoice
 
 
+def _product(description: str) -> str:
+    """Erste Zeile als Artikelname (BT-153), der Rest als Beschreibung (BT-154)."""
+    name, _, rest = description.strip().partition("\n")
+    xml = f"<ram:Name>{escape(name.strip())}</ram:Name>"
+    if rest.strip():
+        xml += f"<ram:Description>{escape(rest.strip())}</ram:Description>"
+    return xml
+
+
 def _buyer_lines(inv: Invoice) -> str:
     """Adresszeilen BT-50, BT-51 und BT-163. EN 16931 kennt nur drei, deshalb
     stehen ab der zweiten Zusatzzeile alle weiteren gemeinsam in der dritten."""
@@ -74,7 +83,7 @@ def build_xml(inv: Invoice) -> bytes:
       <ram:LineID>{i}</ram:LineID>
     </ram:AssociatedDocumentLineDocument>
     <ram:SpecifiedTradeProduct>
-      <ram:Name>{escape(it.description)}</ram:Name>
+      {_product(it.description)}
     </ram:SpecifiedTradeProduct>
     <ram:SpecifiedLineTradeAgreement>
       <ram:NetPriceProductTradePrice>

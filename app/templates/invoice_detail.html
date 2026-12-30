@@ -37,7 +37,7 @@
     {% for it in inv.items %}
       <tr>
         <td>{{ it.position }}</td>
-        <td>{{ it.description }}</td>
+        <td style="white-space:pre-line">{{ it.description }}</td>
         <td class="right">{{ it.quantity|zahl(3, 0) }}</td>
         <td class="right">{{ it.unit_price|zahl(4, 2) }} {{ inv.currency }}</td>
         <td class="right">{{ it.tax_rate|zahl(2, 0) }}</td>

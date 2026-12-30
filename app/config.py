@@ -279,6 +279,8 @@ def _init_company_files(c: Company) -> None:
 # --- Vorlagen aktualisieren ---------------------------------------------
 # SHA-256 aller früher ausgelieferten Rechnungsvorlagen (Zeilenenden als \n).
 _ALTE_VORLAGEN = {
+    "205a8344726b94f928bf7af772ab95c275b6d044875a843a0a2c1cf77ed6d2f1",
+    "c63300e2f1a075f81b5ca4647b9101a34be41c6ddbb105e2c7aba2d7cb2158b7",
     "25705a55d835748e413b318dd8421f828f1bca5fb150e6fd9e7bf307a822c95c",
     "c87eb46f7eca953108e446a2aefc004930f6ce8136695fbbf937f7325b27c100",
     "a56f6f9342623a7f6315831d702135a9e8e057fc3db1c7382ec87b92217f161c",
