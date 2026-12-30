@@ -35,6 +35,20 @@
       <div><label>Ort *</label>
         <input name="seller_city" required value="{{ company.seller_city if company else '' }}"></div>
     </div>
+
+    <h3>Angaben zur Gesellschaft</h3>
+    <p class="muted">Pflicht auf Geschäftsbriefen von GmbH, UG und AG (§ 35a GmbHG, § 80 AktG). Dazu gehören nach
+       überwiegender Auffassung auch Rechnungen. Einzelunternehmen und Freiberufler lassen die Felder leer.</p>
+    <div class="grid">
+      <div><label>Geschäftsführer / Vorstand</label>
+        <input name="seller_managers" value="{{ company.seller_managers if company else '' }}" placeholder="Vor- und Nachname, mehrere mit Komma"></div>
+      <div><label>Sitz der Gesellschaft</label>
+        <input name="seller_seat" value="{{ company.seller_seat if company else '' }}" placeholder="z.B. Musterstadt"></div>
+      <div><label>Registergericht</label>
+        <input name="seller_register_court" value="{{ company.seller_register_court if company else '' }}" placeholder="z.B. Amtsgericht Musterstadt"></div>
+      <div><label>Registernummer</label>
+        <input name="seller_register_number" value="{{ company.seller_register_number if company else '' }}" placeholder="z.B. HRB 12345"></div>
+    </div>
   </div>
 
   <div class="card">

@@ -77,7 +77,8 @@
     Zahlbar bis {{ inv.due_date|date }} auf IBAN {{ inv.seller_iban }}
     {% if inv.seller_bic %}(BIC {{ inv.seller_bic }}){% endif %}.
     Verwendungszweck: {{ inv.invoice_number }}.
-    {% if branding.footer_line_1 %}<br>{{ branding.footer_line_1 }}{% endif %}
+    {% if inv.seller_legal %}<div>{% for k, v in inv.seller_legal %}{{ k }}: {{ v }}{% if not loop.last %} · {% endif %}{% endfor %}</div>{% endif %}
+  {% if branding.footer_line_1 %}<br>{{ branding.footer_line_1 }}{% endif %}
     {% if branding.footer_line_2 %} · {{ branding.footer_line_2 }}{% endif %}
   </div>
   {% if inv.qr_code_filename %}

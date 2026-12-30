@@ -60,6 +60,11 @@ DEFAULT_SELLER = {
     "seller_iban": "",
     "seller_bic": "",
     "seller_bank": "",
+    # Pflichtangaben auf Geschäftsbriefen (§ 35a GmbHG, § 80 AktG)
+    "seller_managers": "",
+    "seller_seat": "",
+    "seller_register_court": "",
+    "seller_register_number": "",
     # Nummernkreis
     "number_format": "{year}-{nn:03d}",
     "next_number": 1,
@@ -277,6 +282,8 @@ def _init_company_files(c: Company) -> None:
 # --- Vorlagen aktualisieren ---------------------------------------------
 # SHA-256 aller früher ausgelieferten Rechnungsvorlagen (Zeilenenden als \n).
 _ALTE_VORLAGEN = {
+    "9905dfba70735919331ef661915a879196b3aa194adcdb7ae185171ac3308624",
+    "f6cc286c7b3aaa0acd14796747f4c447b642cb325dd4601b4a7083f45c600d81",
     "1649beb134a8d2d46697f6148148eefc6c5a375e0724c5804602e2205716c6d7",
     "518a1f970121c61a5fd8c1ea61a2004a60f3fff54e37d198dbbb6941261ed191",
     "205a8344726b94f928bf7af772ab95c275b6d044875a843a0a2c1cf77ed6d2f1",

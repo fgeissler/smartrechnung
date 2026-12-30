@@ -44,6 +44,7 @@
 <body>
 
 <div class="page-footer">
+  {% if inv.seller_legal %}<div>{% for k, v in inv.seller_legal %}{{ k }}: {{ v }}{% if not loop.last %} · {% endif %}{% endfor %}</div>{% endif %}
   {% if branding.footer_line_1 %}<div>{{ branding.footer_line_1 }}</div>{% endif %}
   {% if branding.footer_line_2 %}<div>{{ branding.footer_line_2 }}</div>{% endif %}
   {% if branding.footer_line_3 %}<div>{{ branding.footer_line_3 }}</div>{% endif %}

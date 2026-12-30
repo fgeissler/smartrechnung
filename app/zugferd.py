@@ -58,6 +58,18 @@ def _seller_id(inv: Invoice) -> str:
     return f"<ram:ID>{escape(inv.seller_tax_number)}</ram:ID>"
 
 
+def _seller_legal(inv: Invoice) -> str:
+    """Rechtliche Angaben (BT-33) und Registernummer (BT-30) des Verkäufers."""
+    xml = ""
+    if inv.seller_legal:
+        text = ", ".join(f"{k}: {v}" for k, v in inv.seller_legal)
+        xml += f"<ram:Description>{escape(text)}</ram:Description>"
+    if inv.seller_register_number:
+        xml += ("<ram:SpecifiedLegalOrganization>"
+                f"<ram:ID>{escape(inv.seller_register_number)}</ram:ID></ram:SpecifiedLegalOrganization>")
+    return xml
+
+
 def _payment_means(inv: Invoice) -> str:
     """Überweisung (BG-16). Ohne IBAN entfällt der Block, leer wäre er ungültig (BR-50)."""
     iban = (inv.seller_iban or "").replace(" ", "")
@@ -200,6 +212,7 @@ def build_xml(inv: Invoice) -> bytes:
       <ram:SellerTradeParty>
         {_seller_id(inv)}
         <ram:Name>{escape(inv.seller_name)}</ram:Name>
+        {_seller_legal(inv)}
         <ram:PostalTradeAddress>
           <ram:PostcodeCode>{escape(inv.seller_postcode)}</ram:PostcodeCode>
           <ram:LineOne>{escape(inv.seller_street)}</ram:LineOne>

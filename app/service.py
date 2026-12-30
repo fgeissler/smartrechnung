@@ -39,8 +39,11 @@ def _fixed(value, places: int) -> str:
 
 
 def _invoice_payload(inv: Invoice) -> dict:
-    # Zeitraum, Zusatz und Postfach nur, wenn vorhanden: So bleiben die Hashes von
-    # Rechnungen aus Versionen vor 1.0.6 gültig.
+    # Zeitraum, Zusatz, Postfach und Registerangaben nur, wenn vorhanden: So bleiben
+    # die Hashes von Rechnungen aus älteren Versionen gültig.
+    recht = {k: v for k, v in (("managers", inv.seller_managers), ("seat", inv.seller_seat),
+                               ("register_court", inv.seller_register_court),
+                               ("register_number", inv.seller_register_number)) if v}
     zeitraum = {"delivery_end": inv.delivery_end} if inv.delivery_end else {}
     adresse = {k: v for k, v in (("extra", inv.buyer_extra), ("pobox", inv.buyer_pobox)) if v}
     # Die Stellenzahlen entsprechen den Numeric-Spalten in models.py.
@@ -50,7 +53,7 @@ def _invoice_payload(inv: Invoice) -> dict:
         "delivery_date": inv.delivery_date, **zeitraum,
         "due_date": inv.due_date,
         "currency": inv.currency,
-        "seller": {"name": inv.seller_name, "tax_id": inv.seller_tax_id, "iban": inv.seller_iban},
+        "seller": {"name": inv.seller_name, "tax_id": inv.seller_tax_id, "iban": inv.seller_iban, **recht},
         "buyer": {
             "name": inv.buyer_name, "street": inv.buyer_street,
             "postcode": inv.buyer_postcode, "city": inv.buyer_city,
@@ -98,6 +101,10 @@ def _build_invoice_entity(data: InvoiceIn, company: Company) -> Invoice:
         seller_tax_number=company.seller_tax_number, seller_email=company.seller_email,
         seller_iban=company.seller_iban, seller_bic=company.seller_bic,
         seller_bank=company.seller_bank,
+        seller_managers=(company.seller_managers or "").strip(),
+        seller_seat=(company.seller_seat or "").strip(),
+        seller_register_court=(company.seller_register_court or "").strip(),
+        seller_register_number=(company.seller_register_number or "").strip(),
         buyer_name=data.buyer_name, buyer_street=data.buyer_street,
         buyer_extra=data.buyer_extra, buyer_pobox=data.buyer_pobox,
         buyer_postcode=data.buyer_postcode, buyer_city=data.buyer_city,

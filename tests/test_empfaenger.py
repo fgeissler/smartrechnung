@@ -17,9 +17,9 @@ from app.models import Customer, Invoice
 
 POST = {
     "buyer_name": "Muster Direkt GmbH",
-    "buyer_extra": "℅ Muster AG\r\n\r\nFOD SSC Accounting\r\nKreditorenbuchhaltung",
-    "buyer_street": "", "buyer_pobox": "Postfach 100 802",
-    "buyer_postcode": "44008", "buyer_city": "Dortmund", "buyer_country": "DE",
+    "buyer_extra": "℅ Muster AG\r\n\r\nAbteilung Einkauf\r\nRechnungsstelle",
+    "buyer_street": "", "buyer_pobox": "Postfach 12 34 56",
+    "buyer_postcode": "12345", "buyer_city": "Musterstadt", "buyer_country": "DE",
 }
 RECHNUNG = {"issue_date": "2026-12-30", "delivery_date": "2026-12-30", "due_date": "2027-01-13",
             "desc_1": "Beratung", "qty_1": "80.5", "unit_1": "HUR", "price_1": "100", "tax_1": "19"}
@@ -47,20 +47,20 @@ def test_rechnung_mit_postfach(client):
     assert r.status_code == 303, r.text
     with SessionLocal() as s:
         inv = s.query(Invoice).filter(Invoice.company_slug == client.slug).one()
-        assert inv.buyer_address_lines == ["℅ Muster AG", "FOD SSC Accounting",
-                                           "Kreditorenbuchhaltung", "Postfach 100 802"]
+        assert inv.buyer_address_lines == ["℅ Muster AG", "Abteilung Einkauf",
+                                           "Rechnungsstelle", "Postfach 12 34 56"]
         xml = (config.DATA_DIR / inv.xml_path).read_text(encoding="utf-8")
         assert service.verify_chain(s, config.get_company(client.slug)) == []
         inv.buyer_pobox = "1"
         s.commit()
         assert service.verify_chain(s, config.get_company(client.slug))
-    assert "<ram:LineOne>Postfach 100 802</ram:LineOne><ram:LineTwo>℅ Muster AG</ram:LineTwo>" in xml
-    assert "<ram:LineThree>FOD SSC Accounting, Kreditorenbuchhaltung</ram:LineThree>" in xml
+    assert "<ram:LineOne>Postfach 12 34 56</ram:LineOne><ram:LineTwo>℅ Muster AG</ram:LineTwo>" in xml
+    assert "<ram:LineThree>Abteilung Einkauf, Rechnungsstelle</ram:LineThree>" in xml
 
     # Gleicher Empfänger: kein zweiter Eintrag, sondern gezählt
     client.post("/neu", data={**POST, **RECHNUNG, "invoice_number": "P-2", "save_customer": "1"})
     [k] = kunden(client.slug)
-    assert (k.pobox, k.use_count) == ("100 802", 2)
+    assert (k.pobox, k.use_count) == ("12 34 56", 2)
 
 
 def test_ohne_haken_kein_kunde(client):
@@ -74,7 +74,7 @@ def test_standard_empfaenger(client):
     assert [k.name for k in kunden(client.slug) if k.is_default] == ["Zweiter"]
     zweiter = next(k for k in kunden(client.slug) if k.is_default)
     assert f'value="{zweiter.id}" selected' in client.get("/neu").text
-    assert client.get(f"/kunden/{zweiter.id}.json").json()["pobox"] == "100 802"
+    assert client.get(f"/kunden/{zweiter.id}.json").json()["pobox"] == "12 34 56"
 
     client.post(f"/kunden/{zweiter.id}/bearbeiten", data={**POST, "buyer_name": "Dritter"})
     assert {k.name for k in kunden(client.slug)} == {"Muster Direkt GmbH", "Dritter"}
@@ -83,7 +83,7 @@ def test_standard_empfaenger(client):
 
 
 def test_adresse():
-    assert postfach_nummer(" postfach: 100 802 ") == "100 802"
+    assert postfach_nummer(" postfach: 12 34 56 ") == "12 34 56"
     assert not adressfehler("", "Weg 1", "") and not adressfehler("", "", "1")
     assert adressfehler("", "", "") and adressfehler("", "Weg 1", "1")
     assert adressfehler("a\nb\nc\nd\ne", "Weg 1", "")

@@ -88,8 +88,8 @@ if sys.platform == "darwin":
         info_plist={
             "CFBundleName": "SmartRechnung",
             "CFBundleDisplayName": "SmartRechnung",
-            "CFBundleShortVersionString": "1.0.6",
-            "CFBundleVersion": "1.0.6",
+            "CFBundleShortVersionString": "1.0.7",
+            "CFBundleVersion": "1.0.7",
             "NSHighResolutionCapable": True,
         },
     )

@@ -60,6 +60,10 @@ with engine.begin() as conn:
     if "buyer_pobox" not in cols:
         conn.exec_driver_sql("ALTER TABLE invoices ADD COLUMN buyer_pobox VARCHAR(64) NOT NULL DEFAULT ''")
 
+    for spalte in ("seller_managers", "seller_seat", "seller_register_court", "seller_register_number"):
+        if spalte not in cols:
+            conn.exec_driver_sql(f"ALTER TABLE invoices ADD COLUMN {spalte} TEXT NOT NULL DEFAULT ''")
+
     if "delivery_end" not in cols:
         conn.exec_driver_sql("ALTER TABLE invoices ADD COLUMN delivery_end DATE")
 
@@ -172,7 +176,7 @@ async def unexpected_err(request: Request, exc: Exception):
 # --- Startseite / Weiche --------------------------------------------------
 @app.get("/ueber")
 def about_page(request: Request):
-    return _render(request, "about.html", {"version": "1.0.6"})
+    return _render(request, "about.html", {"version": "1.0.7"})
 
 
 @app.get("/einrichtung")
@@ -311,6 +315,10 @@ async def company_edit_save(slug: str, request: Request):
         "seller_iban": form.get("seller_iban"),
         "seller_bic": form.get("seller_bic"),
         "seller_bank": form.get("seller_bank"),
+        "seller_managers": (form.get("seller_managers") or "").strip(),
+        "seller_seat": (form.get("seller_seat") or "").strip(),
+        "seller_register_court": (form.get("seller_register_court") or "").strip(),
+        "seller_register_number": (form.get("seller_register_number") or "").strip(),
         "number_format": form.get("number_format") or "{year}-{nn:03d}",
         "next_number": form.get("next_number") or 1,
         "tax_regime": form.get("tax_regime") or "regular",

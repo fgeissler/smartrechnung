@@ -1,3 +1,4 @@
+import re
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Optional
@@ -40,6 +41,11 @@ class Invoice(Base):
     seller_iban: Mapped[str] = mapped_column(String(34))
     seller_bic: Mapped[str] = mapped_column(String(11), default="")
     seller_bank: Mapped[str] = mapped_column(String(128), default="")
+    # Pflichtangaben auf Geschäftsbriefen (§ 35a GmbHG, § 80 AktG)
+    seller_managers: Mapped[str] = mapped_column(Text, default="")  # Geschäftsführer oder Vorstand
+    seller_seat: Mapped[str] = mapped_column(String(128), default="")
+    seller_register_court: Mapped[str] = mapped_column(String(128), default="")
+    seller_register_number: Mapped[str] = mapped_column(String(64), default="")
 
     # Kaeufer
     buyer_name: Mapped[str] = mapped_column(String(255))
@@ -74,6 +80,21 @@ class Invoice(Base):
     xml_path: Mapped[str] = mapped_column(String(512), default="")
     # EPC-QR-Code (Giro-Code) als PNG - optional, nur wenn Firma aktiviert hat
     qr_code_filename: Mapped[str] = mapped_column(String(256), default="")
+
+    @property
+    def seller_managers_label(self) -> str:
+        """AG, SE und Genossenschaft haben einen Vorstand, alle anderen Geschäftsführer."""
+        vorstand = re.search(r"\b(AG|SE|eG|Aktiengesellschaft)$", self.seller_name.strip())
+        return "Vorstand" if vorstand else "Geschäftsführer"
+
+    @property
+    def seller_legal(self) -> list[tuple[str, str]]:
+        """Gesellschaftsrechtliche Angaben als (Bezeichnung, Wert), nur soweit vorhanden."""
+        return [(k, v) for k, v in (
+            ("Sitz der Gesellschaft", self.seller_seat),
+            ("Registergericht", self.seller_register_court),
+            ("Registernummer", self.seller_register_number),
+            (self.seller_managers_label, self.seller_managers)) if v]
 
     @property
     def delivery_label(self) -> str:

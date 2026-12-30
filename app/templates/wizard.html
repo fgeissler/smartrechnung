@@ -99,6 +99,22 @@
           <div><label>Ort *</label>
             <input name="seller_city" required placeholder="Musterstadt"></div>
         </div>
+
+        <details style="margin-top:14px">
+          <summary>GmbH, UG oder AG? Pflichtangaben ergänzen</summary>
+          <p class="muted" style="font-size:0.85rem">Gehören auf Geschäftsbriefe (§ 35a GmbHG, § 80 AktG), nach
+             überwiegender Auffassung auch auf Rechnungen. Du kannst sie später in den Firmendaten eintragen.</p>
+          <div class="grid">
+            <div><label>Geschäftsführer / Vorstand</label>
+              <input name="seller_managers" placeholder="Vor- und Nachname, mehrere mit Komma"></div>
+            <div><label>Sitz der Gesellschaft</label>
+              <input name="seller_seat" placeholder="z.B. Musterstadt"></div>
+            <div><label>Registergericht</label>
+              <input name="seller_register_court" placeholder="z.B. Amtsgericht Musterstadt"></div>
+            <div><label>Registernummer</label>
+              <input name="seller_register_number" placeholder="z.B. HRB 12345"></div>
+          </div>
+        </details>
       </div>
       <div class="wizard-nav">
         <button type="button" class="btn btn-secondary" onclick="wizBack()">← Zurück</button>

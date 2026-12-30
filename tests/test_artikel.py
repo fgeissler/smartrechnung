@@ -7,7 +7,7 @@ from app.db import SessionLocal
 from app.models import Article, Invoice
 from test_empfaenger import POST, RECHNUNG, client  # noqa: F401 - Fixture
 
-BERATUNG = {"name": "Beratung", "description": "Geleistete Stunden\r\nKostenstelle: 5262 0300\r\nArt: <1>",
+BERATUNG = {"name": "Beratung", "description": "Geleistete Stunden\r\nKostenstelle: 1234 5678\r\nArt: <1>",
             "unit": "HUR", "unit_price": "100.5", "tax_rate": "19"}
 
 
@@ -20,7 +20,7 @@ def test_anlegen_bearbeiten_loeschen(client):
     assert client.post("/artikel/neu", data=BERATUNG).status_code == 303
     [a] = artikel(client.slug)
     assert (a.unit, a.unit_price, a.tax_rate) == ("HUR", Decimal("100.5"), 19)
-    assert a.description == "Geleistete Stunden\nKostenstelle: 5262 0300\nArt: <1>"
+    assert a.description == "Geleistete Stunden\nKostenstelle: 1234 5678\nArt: <1>"
     seite = client.get("/artikel").text
     assert "100,50 €" in seite and "Stunde" in seite and "<1>" not in seite
     assert "Beratung" in client.get("/neu").text
@@ -62,7 +62,7 @@ def test_positionen_mit_luecke_und_mehrzeilig(client):
         assert service.verify_chain(s, config.get_company(client.slug)) == []
         xml = (config.DATA_DIR / inv.xml_path).read_text(encoding="utf-8")
     assert ("<ram:Name>Geleistete Stunden</ram:Name>"
-            "<ram:Description>Kostenstelle: 5262 0300\nArt: &lt;1&gt;</ram:Description>") in xml
+            "<ram:Description>Kostenstelle: 1234 5678\nArt: &lt;1&gt;</ram:Description>") in xml
 
 
 def test_design_aus_pdf_uebernimmt_keine_inhalte(client):

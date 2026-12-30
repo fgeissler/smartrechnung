@@ -12,7 +12,7 @@ def zusatzzeilen(text: str) -> list[str]:
 
 
 def postfach_nummer(text: str) -> str:
-    """Nur die Nummer, auch wenn jemand "Postfach 100 802" eintippt."""
+    """Nur die Nummer, auch wenn jemand "Postfach 12 34 56" eintippt."""
     return re.sub(r"^\s*postfach\b[\s:]*", "", text or "", flags=re.IGNORECASE).strip()
 
 
