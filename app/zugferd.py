@@ -19,6 +19,25 @@ from .adresse import zusatzzeilen, zustellzeile
 from .models import Invoice
 
 
+def _delivery_date(inv: Invoice) -> str:
+    """Leistungsdatum (BT-72), entfällt bei einem Leistungszeitraum."""
+    if inv.delivery_end:
+        return ""
+    return ('<ram:ActualDeliverySupplyChainEvent><ram:OccurrenceDateTime>'
+            f'<udt:DateTimeString format="102">{_date(inv.delivery_date)}</udt:DateTimeString>'
+            '</ram:OccurrenceDateTime></ram:ActualDeliverySupplyChainEvent>')
+
+
+def _billing_period(inv: Invoice) -> str:
+    """Leistungszeitraum (BG-14 mit BT-73 und BT-74)."""
+    if not inv.delivery_end:
+        return ""
+    return "<ram:BillingSpecifiedPeriod>" + "".join(
+        f'<ram:{tag}><udt:DateTimeString format="102">{_date(tag_datum)}</udt:DateTimeString></ram:{tag}>'
+        for tag, tag_datum in (("StartDateTime", inv.delivery_date), ("EndDateTime", inv.delivery_end))
+    ) + "</ram:BillingSpecifiedPeriod>"
+
+
 def _product(description: str) -> str:
     """Erste Zeile als Artikelname (BT-153), der Rest als Beschreibung (BT-154)."""
     name, _, rest = description.strip().partition("\n")
@@ -183,13 +202,7 @@ def build_xml(inv: Invoice) -> bytes:
         {f'<ram:SpecifiedTaxRegistration><ram:ID schemeID="VA">{escape(inv.buyer_tax_id)}</ram:ID></ram:SpecifiedTaxRegistration>' if inv.buyer_tax_id else ''}
       </ram:BuyerTradeParty>
     </ram:ApplicableHeaderTradeAgreement>
-    <ram:ApplicableHeaderTradeDelivery>
-      <ram:ActualDeliverySupplyChainEvent>
-        <ram:OccurrenceDateTime>
-          <udt:DateTimeString format="102">{_date(inv.delivery_date)}</udt:DateTimeString>
-        </ram:OccurrenceDateTime>
-      </ram:ActualDeliverySupplyChainEvent>
-    </ram:ApplicableHeaderTradeDelivery>
+    <ram:ApplicableHeaderTradeDelivery>{_delivery_date(inv)}</ram:ApplicableHeaderTradeDelivery>
     <ram:ApplicableHeaderTradeSettlement>
       <ram:InvoiceCurrencyCode>{escape(inv.currency)}</ram:InvoiceCurrencyCode>
       <ram:SpecifiedTradeSettlementPaymentMeans>
@@ -200,6 +213,7 @@ def build_xml(inv: Invoice) -> bytes:
         {f'<ram:PayeeSpecifiedCreditorFinancialInstitution><ram:BICID>{escape(inv.seller_bic)}</ram:BICID></ram:PayeeSpecifiedCreditorFinancialInstitution>' if inv.seller_bic else ''}
       </ram:SpecifiedTradeSettlementPaymentMeans>
       {''.join(tax_xml)}
+      {_billing_period(inv)}
       <ram:SpecifiedTradePaymentTerms>
         <ram:Description>{escape(inv.payment_terms)}</ram:Description>
         <ram:DueDateDateTime>

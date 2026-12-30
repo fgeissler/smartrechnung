@@ -87,6 +87,8 @@ def check_invoice(data: InvoiceIn, company: Company) -> list[str]:
     if not data.delivery_date:
         errors.append("BR-DE-14: Leistungs-/Lieferdatum fehlt - "
                       "nach § 14 Abs. 4 Nr. 6 UStG Pflichtangabe (BT-72)")
+    elif data.delivery_end and data.delivery_end < data.delivery_date:
+        errors.append("BR-29: Das Ende des Leistungszeitraums liegt vor dem Beginn (BT-74)")
 
     # --- BR-16: Mindestens eine Position ---
     if not data.items:

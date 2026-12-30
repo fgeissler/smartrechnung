@@ -23,6 +23,8 @@ class Invoice(Base):
     # Rechnungsdaten
     issue_date: Mapped[date] = mapped_column(Date)
     delivery_date: Mapped[date] = mapped_column(Date)  # Leistungsdatum - Pflicht in DE
+    # Nur bei einem Leistungszeitraum: letzter Tag, delivery_date ist der erste
+    delivery_end: Mapped[Optional[date]] = mapped_column(Date, nullable=True, default=None)
     due_date: Mapped[date] = mapped_column(Date)
     currency: Mapped[str] = mapped_column(String(3), default="EUR")
 
@@ -72,6 +74,15 @@ class Invoice(Base):
     xml_path: Mapped[str] = mapped_column(String(512), default="")
     # EPC-QR-Code (Giro-Code) als PNG - optional, nur wenn Firma aktiviert hat
     qr_code_filename: Mapped[str] = mapped_column(String(256), default="")
+
+    @property
+    def delivery_label(self) -> str:
+        return "Leistungszeitraum" if self.delivery_end else "Leistungsdatum"
+
+    @property
+    def delivery_text(self) -> str:
+        tage = [self.delivery_date] + ([self.delivery_end] if self.delivery_end else [])
+        return " – ".join(d.strftime("%d.%m.%Y") for d in tage)
 
     @property
     def buyer_address_lines(self) -> list[str]:

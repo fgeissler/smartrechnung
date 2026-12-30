@@ -592,6 +592,11 @@ def _validate_cii(root, rep: ValidationReport, pdf_a3: Optional[bool] = None) ->
     elif delivery_date and len(delivery_date) == 8:
         y, m, d = delivery_date[:4], delivery_date[4:6], delivery_date[6:8]
         rep.ok("BR-DE-14", f"Leistungsdatum: {d}.{m}.{y}")
+    elif len(period_start) == 8:
+        period_end = _text(root,
+            f"{settle}/ram:BillingSpecifiedPeriod/ram:EndDateTime/udt:DateTimeString", ns)
+        tage = [f"{t[6:8]}.{t[4:6]}.{t[:4]}" for t in (period_start, period_end) if len(t) == 8]
+        rep.ok("BR-DE-14", "Leistungszeitraum: " + " – ".join(tage))
 
 
 def _validate_ubl(root, rep: ValidationReport) -> None:

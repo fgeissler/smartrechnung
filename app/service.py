@@ -38,14 +38,15 @@ def _fixed(value, places: int) -> str:
 
 
 def _invoice_payload(inv: Invoice) -> dict:
-    # Zusatz und Postfach nur, wenn vorhanden: So bleiben die Hashes von
+    # Zeitraum, Zusatz und Postfach nur, wenn vorhanden: So bleiben die Hashes von
     # Rechnungen aus Versionen vor 1.0.6 gültig.
+    zeitraum = {"delivery_end": inv.delivery_end} if inv.delivery_end else {}
     adresse = {k: v for k, v in (("extra", inv.buyer_extra), ("pobox", inv.buyer_pobox)) if v}
     # Die Stellenzahlen entsprechen den Numeric-Spalten in models.py.
     return {
         "number": inv.invoice_number,
         "issue_date": inv.issue_date,
-        "delivery_date": inv.delivery_date,
+        "delivery_date": inv.delivery_date, **zeitraum,
         "due_date": inv.due_date,
         "currency": inv.currency,
         "seller": {"name": inv.seller_name, "tax_id": inv.seller_tax_id, "iban": inv.seller_iban},
@@ -87,7 +88,7 @@ def _build_invoice_entity(data: InvoiceIn, company: Company) -> Invoice:
         company_slug=company.slug,
         invoice_number=data.invoice_number,
         issue_date=data.issue_date,
-        delivery_date=data.delivery_date,
+        delivery_date=data.delivery_date, delivery_end=data.delivery_end,
         due_date=data.due_date,
         currency=data.currency,
         seller_name=company.seller_name, seller_street=company.seller_street,

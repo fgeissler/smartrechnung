@@ -22,6 +22,8 @@ from datetime import date
 from pathlib import Path
 from typing import Optional
 
+from .nummern import formatiere, zaehler_aus
+
 
 # --- Datenverzeichnis ---------------------------------------------------
 def default_data_dir() -> Path:
@@ -147,25 +149,21 @@ class Company:
         Platzhalter: {year}, {yy}, {month}, {mm}, {nn} (unterstuetzt :0Nd-Breite)."""
         when = when or date.today()
         n = n if n is not None else int(self._data["next_number"])
-        vars_ = {
-            "year": when.year,
-            "yy": when.year % 100,
-            "month": when.month,
-            "mm": when.month,  # das Format :02d legt die Breite fest, mm/month sind gleich
-            "nn": n,
-        }
         try:
-            return self._data["number_format"].format(**vars_)
-        except (KeyError, IndexError, ValueError):
+            return formatiere(self._data["number_format"], n, when)
+        except ValueError:
             # Fallback auf Standardformat bei fehlerhaftem Muster
             return f"{when.year}-{n:03d}"
 
     def bump_number_after(self, used_number: str) -> None:
-        """Nach einer erfolgreichen Rechnung: next_number auf den naechsten Wert
-        bringen. Extrahiert die hinterste Ziffernfolge aus used_number."""
-        m = re.search(r"(\d+)(?!.*\d)", used_number)
-        if m:
-            used = int(m.group(1))
+        """Nach einer erfolgreichen Rechnung: next_number auf den nächsten
+        Wert bringen. Eine von Hand vergebene Nummer, die nicht zum Format
+        passt, verändert den Zähler nicht."""
+        try:
+            used = zaehler_aus(self._data["number_format"], used_number)
+        except ValueError:
+            used = zaehler_aus(DEFAULT_SELLER["number_format"], used_number)
+        if used is not None:
             self._data["next_number"] = max(int(self._data["next_number"]), used + 1)
             self.save()
 
@@ -279,6 +277,8 @@ def _init_company_files(c: Company) -> None:
 # --- Vorlagen aktualisieren ---------------------------------------------
 # SHA-256 aller früher ausgelieferten Rechnungsvorlagen (Zeilenenden als \n).
 _ALTE_VORLAGEN = {
+    "1649beb134a8d2d46697f6148148eefc6c5a375e0724c5804602e2205716c6d7",
+    "518a1f970121c61a5fd8c1ea61a2004a60f3fff54e37d198dbbb6941261ed191",
     "205a8344726b94f928bf7af772ab95c275b6d044875a843a0a2c1cf77ed6d2f1",
     "c63300e2f1a075f81b5ca4647b9101a34be41c6ddbb105e2c7aba2d7cb2158b7",
     "25705a55d835748e413b318dd8421f828f1bca5fb150e6fd9e7bf307a822c95c",

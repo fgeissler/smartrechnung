@@ -16,6 +16,7 @@ class InvoiceIn(BaseModel):
     invoice_number: str
     issue_date: date
     delivery_date: date
+    delivery_end: date | None = None  # nur bei Leistungszeitraum
     due_date: date
     currency: str = "EUR"
 

@@ -217,6 +217,7 @@
           <label>Eigenes Format (für Fortgeschrittene)</label>
           <input name="number_format" id="number_format" value="{year}-{nn:03d}">
           <input type="hidden" name="next_number" id="next_number" value="1">
+          {% include "_nummer_js.html" %}
           <p class="muted" style="font-size:0.8rem">
             Platzhalter: <code>{year}</code> = 2026, <code>{yy}</code> = 26,
             <code>{mm:02d}</code> = 11, <code>{nn:03d}</code> = 001.
@@ -294,6 +295,7 @@
   function setFormat(label, fmt, next) {
     document.getElementById('number_format').value = fmt;
     document.getElementById('next_number').value = next;
+    zeigeNummer();
     document.querySelectorAll('.wizard-step[data-step="5"] .big-choice').forEach(c => c.classList.remove('selected'));
     label.classList.add('selected');
   }

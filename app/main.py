@@ -33,6 +33,7 @@ from . import mailer
 from .models import Article, Customer, IncomingInvoice, Invoice
 from .schemas import InvoiceIn, InvoiceItemIn
 from .sicherheit import LokalerSchutz, freier_stamm, sicherer_dateiname
+from .nummern import formatiere
 from .zahlen import zahl
 from .service import (
     InvoiceNumberTakenError, SellerNotConfiguredError,
@@ -58,6 +59,9 @@ with engine.begin() as conn:
         conn.exec_driver_sql("ALTER TABLE invoices ADD COLUMN buyer_extra TEXT NOT NULL DEFAULT ''")
     if "buyer_pobox" not in cols:
         conn.exec_driver_sql("ALTER TABLE invoices ADD COLUMN buyer_pobox VARCHAR(64) NOT NULL DEFAULT ''")
+
+    if "delivery_end" not in cols:
+        conn.exec_driver_sql("ALTER TABLE invoices ADD COLUMN delivery_end DATE")
 
     cols = {r[1] for r in conn.exec_driver_sql("PRAGMA table_info(customers)").fetchall()}
     if "extra" not in cols:
@@ -227,6 +231,25 @@ def companies_page(request: Request):
     return _render(request, "companies.html", {})
 
 
+def _nummernformat_fehler(form) -> str:
+    try:
+        formatiere((form.get("number_format") or "").strip() or "{year}-{nn:03d}", 1)
+    except ValueError as e:
+        return str(e)
+    return ""
+
+
+@app.get("/rechnungsnummer-vorschau")
+def number_preview(format: str = "", next: str = "1"):
+    """Beispiel für die Formulare: die nächsten beiden Rechnungsnummern."""
+    n = max(1, int(next)) if next.isascii() and next.isdigit() and len(next) < 10 else 1
+    fmt = format.strip() or "{year}-{nn:03d}"
+    try:
+        return {"ok": True, "beispiele": [formatiere(fmt, n), formatiere(fmt, n + 1)]}
+    except ValueError as e:
+        return {"ok": False, "fehler": str(e)}
+
+
 @app.get("/firmen/neu")
 def company_new_form(request: Request):
     return _render(
@@ -241,6 +264,9 @@ async def company_new_save(request: Request):
     form = await request.form()
     data = {k: form.get(k) for k in form}
     data["next_number"] = form.get("next_number") or 1
+    fehler = _nummernformat_fehler(form)
+    if fehler:
+        return _err_page(request, "Format der Rechnungsnummer ungültig", fehler, 400)
     try:
         c = create_company(data)
     except ValueError as e:
@@ -269,6 +295,9 @@ async def company_edit_save(slug: str, request: Request):
     if not c:
         raise HTTPException(404)
     form = await request.form()
+    fehler = _nummernformat_fehler(form)
+    if fehler:
+        return _err_page(request, "Format der Rechnungsnummer ungültig", fehler, 400)
     c.update({
         "display_name": form.get("display_name"),
         "seller_name": form.get("seller_name"),
@@ -468,10 +497,14 @@ def _remember_customer(db: Session, c: Company, buyer: dict, cust_id: str, make_
 
 
 def _parse_invoice_in(form) -> InvoiceIn:
+    zeitraum = form.get("delivery_kind") == "period"
+    if zeitraum and not (form.get("delivery_date") and form.get("delivery_end")):
+        raise ValueError("Bitte Beginn und Ende des Leistungszeitraums eintragen.")
     return InvoiceIn(
         invoice_number=form["invoice_number"],
         issue_date=form["issue_date"],
         delivery_date=form.get("delivery_date") or form["issue_date"],
+        delivery_end=form["delivery_end"] if zeitraum else None,
         due_date=form["due_date"],
         **{f"buyer_{k}": v for k, v in _parse_buyer(form).items()},
         items=_parse_items(form),

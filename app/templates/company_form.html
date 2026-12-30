@@ -88,16 +88,17 @@
 
   <div class="card">
     <h2 style="margin-top:0">4. Rechnungsnummern</h2>
-    <p class="muted">Du bestimmst das Format - der Zaehler laeuft automatisch.
+    <p class="muted">Du bestimmst das Format - der Zähler läuft automatisch.
        Platzhalter: <code>{year}</code> = 2026, <code>{yy}</code> = 26,
        <code>{mm:02d}</code> = 11, <code>{nn:03d}</code> = 001, 002, ...</p>
     <div class="grid">
       <div><label>Format</label>
         <input name="number_format" value="{{ company.number_format if company else '{year}-{nn:03d}' }}"
                placeholder="{year}-{nn:03d}"></div>
-      <div><label>Naechste Nummer (Zaehler)</label>
+      <div><label>Nächste Nummer (Zähler)</label>
         <input type="number" min="1" name="next_number" value="{{ company.next_number if company else 1 }}"></div>
     </div>
+    {% include "_nummer_js.html" %}
     <p class="muted">Beispiele:
        <code>{year}-{nn:03d}</code> &rarr; <strong>2026-001</strong>,
        <code>RE-{yy}{mm:02d}-{nn:04d}</code> &rarr; <strong>RE-2611-0001</strong>,

@@ -32,7 +32,22 @@
     <div class="grid">
       <div><label>Rechnungsnummer *</label><input name="invoice_number" value="{{ suggested_number }}" required></div>
       <div><label>Rechnungsdatum *</label><input type="date" name="issue_date" required></div>
-      <div><label>Leistungsdatum *</label><input type="date" name="delivery_date" required></div>
+      <div>
+        <label>Leistung *</label>
+        <select name="delivery_kind" onchange="zeigeZeitraum()">
+          <option value="date">Leistungsdatum</option>
+          <option value="period">Leistungszeitraum</option>
+        </select>
+        <div style="display:flex;gap:8px;align-items:center;margin-top:6px">
+          <input type="date" name="delivery_date" aria-label="Leistungsdatum oder Beginn" required>
+          <span class="zeitraum" hidden>bis</span>
+          <input type="date" name="delivery_end" class="zeitraum" aria-label="Ende des Leistungszeitraums" hidden>
+        </div>
+        <div class="zeitraum" style="margin-top:6px" hidden>
+          <button type="button" class="btn btn-secondary" onclick="setzeMonat(-1)">Letzter Monat</button>
+          <button type="button" class="btn btn-secondary" onclick="setzeMonat(0)">Dieser Monat</button>
+        </div>
+      </div>
       <div><label>Fällig am *</label><input type="date" name="due_date" required></div>
     </div>
 
@@ -144,10 +159,32 @@ document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () =>
   document.getElementById("modeHelpUpload").style.display = isUpload ? "block" : "none";
   document.querySelector("input[name=pdf_file]").required = isUpload;
 }));
-const today = new Date().toISOString().slice(0,10);
+// Datum in Ortszeit, toISOString() läge kurz nach Mitternacht einen Tag daneben
+const iso = d => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(x => String(x).padStart(2, '0')).join('-');
+const datumsfeld = n => document.querySelector(`[name=${n}]`);
+function pruefeZeitraum() {
+  const start = datumsfeld('delivery_date'), ende = datumsfeld('delivery_end');
+  ende.setCustomValidity(!ende.hidden && ende.value && ende.value < start.value
+    ? 'Das Ende liegt vor dem Beginn.' : '');
+}
+function zeigeZeitraum() {
+  const an = datumsfeld('delivery_kind').value === 'period';
+  document.querySelectorAll('.zeitraum').forEach(x => x.hidden = !an);
+  datumsfeld('delivery_end').required = an;
+  pruefeZeitraum();
+}
+function setzeMonat(versatz) {
+  const h = new Date();
+  datumsfeld('delivery_date').value = iso(new Date(h.getFullYear(), h.getMonth() + versatz, 1));
+  datumsfeld('delivery_end').value = iso(new Date(h.getFullYear(), h.getMonth() + versatz + 1, 0));
+  pruefeZeitraum();
+}
+['delivery_date', 'delivery_end'].forEach(n => datumsfeld(n).addEventListener('input', pruefeZeitraum));
+zeigeZeitraum();
+const today = iso(new Date());
 document.querySelector('[name=issue_date]').value = today;
 document.querySelector('[name=delivery_date]').value = today;
-document.querySelector('[name=due_date]').value = new Date(Date.now()+14*86400000).toISOString().slice(0,10);
+document.querySelector('[name=due_date]').value = iso(new Date(Date.now()+14*86400000));
 
 // Kundendaten aus Dropdown ins Formular laden
 async function loadCustomer(id) {

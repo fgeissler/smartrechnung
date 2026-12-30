@@ -46,7 +46,7 @@
 <h1>Rechnung {{ inv.invoice_number }}</h1>
 <p style="font-size:9pt;color:{{ branding.muted_color }}">
   Rechnungsdatum: {{ inv.issue_date|date }} ·
-  Leistungsdatum: {{ inv.delivery_date|date }} ·
+  {{ inv.delivery_label }}: {{ inv.delivery_text }} ·
   Fällig: {{ inv.due_date|date }}
 </p>
 

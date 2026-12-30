@@ -25,7 +25,7 @@
 
   <p><strong>Empfaenger:</strong> {{ inv.buyer_name }}, {{ inv.buyer_address_lines|join(', ') }}, {{ inv.buyer_postcode }} {{ inv.buyer_city }}</p>
   <p><strong>Rechnungsdatum:</strong> {{ inv.issue_date.strftime('%d.%m.%Y') }} ·
-     <strong>Leistungsdatum:</strong> {{ inv.delivery_date.strftime('%d.%m.%Y') }} ·
+     <strong>{{ inv.delivery_label }}:</strong> {{ inv.delivery_text }} ·
      <strong>Fällig:</strong> {{ inv.due_date.strftime('%d.%m.%Y') }}</p>
 
   <table>
