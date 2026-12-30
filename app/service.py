@@ -39,9 +39,10 @@ def _fixed(value, places: int) -> str:
 
 
 def _invoice_payload(inv: Invoice) -> dict:
-    # Zeitraum, Zusatz, Postfach und Registerangaben nur, wenn vorhanden: So bleiben
+    # Zeitraum, Zusatz, Postfach, Kontakt und Register nur, wenn vorhanden: So bleiben
     # die Hashes von Rechnungen aus älteren Versionen gültig.
-    recht = {k: v for k, v in (("managers", inv.seller_managers), ("seat", inv.seller_seat),
+    recht = {k: v for k, v in (("contact", inv.seller_contact), ("phone", inv.seller_phone),
+                               ("fax", inv.seller_fax), ("managers", inv.seller_managers), ("seat", inv.seller_seat),
                                ("register_court", inv.seller_register_court),
                                ("register_number", inv.seller_register_number)) if v}
     zeitraum = {"delivery_end": inv.delivery_end} if inv.delivery_end else {}
@@ -101,6 +102,9 @@ def _build_invoice_entity(data: InvoiceIn, company: Company) -> Invoice:
         seller_tax_number=company.seller_tax_number, seller_email=company.seller_email,
         seller_iban=company.seller_iban, seller_bic=company.seller_bic,
         seller_bank=company.seller_bank,
+        seller_contact=(company.seller_contact or "").strip(),
+        seller_phone=(company.seller_phone or "").strip(),
+        seller_fax=(company.seller_fax or "").strip(),
         seller_managers=(company.seller_managers or "").strip(),
         seller_seat=(company.seller_seat or "").strip(),
         seller_register_court=(company.seller_register_court or "").strip(),

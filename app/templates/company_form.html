@@ -36,6 +36,17 @@
         <input name="seller_city" required value="{{ company.seller_city if company else '' }}"></div>
     </div>
 
+    <h3>Kontakt für Rückfragen</h3>
+    <p class="muted">Freiwillig. Steht auf der Rechnung, Ansprechpartner und Telefon auch in der E-Rechnung.</p>
+    <div class="grid">
+      <div><label>Ansprechpartner</label>
+        <input name="seller_contact" value="{{ company.seller_contact if company else '' }}" placeholder="Vor- und Nachname"></div>
+      <div><label>Telefon</label>
+        <input name="seller_phone" value="{{ company.seller_phone if company else '' }}" placeholder="z.B. +49 30 1234567"></div>
+      <div><label>Telefax</label>
+        <input name="seller_fax" value="{{ company.seller_fax if company else '' }}" placeholder="z.B. +49 30 1234568"></div>
+    </div>
+
     <h3>Angaben zur Gesellschaft</h3>
     <p class="muted">Pflicht auf Geschäftsbriefen von GmbH, UG und AG (§ 35a GmbHG, § 80 AktG). Dazu gehören nach
        überwiegender Auffassung auch Rechnungen. Einzelunternehmen und Freiberufler lassen die Felder leer.</p>

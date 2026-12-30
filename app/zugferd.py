@@ -70,6 +70,22 @@ def _seller_legal(inv: Invoice) -> str:
     return xml
 
 
+def _seller_contact(inv: Invoice) -> str:
+    """Ansprechpartner (BG-6) mit Name, Telefon und E-Mail. Für Telefax gibt es kein Feld."""
+    if not (inv.seller_contact or inv.seller_phone):
+        return ""
+    xml = ""
+    if inv.seller_contact:
+        xml += f"<ram:PersonName>{escape(inv.seller_contact)}</ram:PersonName>"
+    if inv.seller_phone:
+        xml += ("<ram:TelephoneUniversalCommunication><ram:CompleteNumber>"
+                f"{escape(inv.seller_phone)}</ram:CompleteNumber></ram:TelephoneUniversalCommunication>")
+    if inv.seller_email:
+        xml += ("<ram:EmailURIUniversalCommunication><ram:URIID>"
+                f"{escape(inv.seller_email)}</ram:URIID></ram:EmailURIUniversalCommunication>")
+    return f"<ram:DefinedTradeContact>{xml}</ram:DefinedTradeContact>"
+
+
 def _payment_means(inv: Invoice) -> str:
     """Überweisung (BG-16). Ohne IBAN entfällt der Block, leer wäre er ungültig (BR-50)."""
     iban = (inv.seller_iban or "").replace(" ", "")
@@ -213,6 +229,7 @@ def build_xml(inv: Invoice) -> bytes:
         {_seller_id(inv)}
         <ram:Name>{escape(inv.seller_name)}</ram:Name>
         {_seller_legal(inv)}
+        {_seller_contact(inv)}
         <ram:PostalTradeAddress>
           <ram:PostcodeCode>{escape(inv.seller_postcode)}</ram:PostcodeCode>
           <ram:LineOne>{escape(inv.seller_street)}</ram:LineOne>

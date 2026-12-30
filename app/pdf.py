@@ -22,6 +22,7 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
+import fitz
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from markupsafe import Markup
 
@@ -90,7 +91,20 @@ def render_invoice_pdf(inv: Invoice, company: Company) -> bytes:
     # &#34; machen und der Browser die Angabe verwerfen. Deshalb nur harmlose
     # Zeichen zulassen und unverändert einsetzen.
     branding["font_family"] = Markup(re.sub(r'[^\w\s,"\'\-]', "", branding["font_family"]))
-    html_text = template.render(inv=inv, items=inv.items, branding=branding)
+
+    def erzeugen(mehrseitig: bool) -> bytes:
+        return _html_zu_pdf(template.render(inv=inv, items=inv.items, branding=branding,
+                                            mehrseitig=mehrseitig), inv, company)
+
+    pdf_bytes = erzeugen(False)
+    # Eine Vorlage kennt die Zahl der Seiten nicht. Nur wenn es mehrere sind,
+    # bekommt auch die erste Seite eine Seitenzahl.
+    with fitz.open(stream=pdf_bytes, filetype="pdf") as doc:
+        seiten = len(doc)
+    return erzeugen(True) if seiten > 1 else pdf_bytes
+
+
+def _html_zu_pdf(html_text: str, inv: Invoice, company: Company) -> bytes:
     _diag(f"  Jinja-Render fertig, HTML {len(html_text)} Zeichen")
 
     # HTML temporaer in das Assets-Verzeichnis der Firma schreiben, damit

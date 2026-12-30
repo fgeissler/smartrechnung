@@ -61,7 +61,7 @@ with engine.begin() as conn:
     if "buyer_pobox" not in cols:
         conn.exec_driver_sql("ALTER TABLE invoices ADD COLUMN buyer_pobox VARCHAR(64) NOT NULL DEFAULT ''")
 
-    for spalte in ("seller_managers", "seller_seat", "seller_register_court", "seller_register_number"):
+    for spalte in ("seller_contact", "seller_phone", "seller_fax", "seller_managers", "seller_seat", "seller_register_court", "seller_register_number"):
         if spalte not in cols:
             conn.exec_driver_sql(f"ALTER TABLE invoices ADD COLUMN {spalte} TEXT NOT NULL DEFAULT ''")
 
@@ -333,6 +333,9 @@ async def company_edit_save(slug: str, request: Request):
         "seller_iban": normalisiert(form.get("seller_iban")),
         "seller_bic": form.get("seller_bic"),
         "seller_bank": form.get("seller_bank"),
+        "seller_contact": (form.get("seller_contact") or "").strip(),
+        "seller_phone": (form.get("seller_phone") or "").strip(),
+        "seller_fax": (form.get("seller_fax") or "").strip(),
         "seller_managers": (form.get("seller_managers") or "").strip(),
         "seller_seat": (form.get("seller_seat") or "").strip(),
         "seller_register_court": (form.get("seller_register_court") or "").strip(),

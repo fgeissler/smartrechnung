@@ -41,6 +41,10 @@ class Invoice(Base):
     seller_iban: Mapped[str] = mapped_column(String(34))
     seller_bic: Mapped[str] = mapped_column(String(11), default="")
     seller_bank: Mapped[str] = mapped_column(String(128), default="")
+    # Ansprechpartner für Rückfragen
+    seller_contact: Mapped[str] = mapped_column(String(128), default="")
+    seller_phone: Mapped[str] = mapped_column(String(64), default="")
+    seller_fax: Mapped[str] = mapped_column(String(64), default="")
     # Pflichtangaben auf Geschäftsbriefen (§ 35a GmbHG, § 80 AktG)
     seller_managers: Mapped[str] = mapped_column(Text, default="")  # Geschäftsführer oder Vorstand
     seller_seat: Mapped[str] = mapped_column(String(128), default="")
