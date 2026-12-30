@@ -29,6 +29,8 @@ from .pdf_analyzer import analyze_pdf, save_logo
 from .db import Base, engine, get_db
 from . import einvoice_reader
 from . import einvoice_validator
+from . import pdf_abgleich
+from .lastschrift import lastschrift
 from . import mailer
 from .models import Article, Customer, IncomingInvoice, Invoice
 from .schemas import InvoiceIn, InvoiceItemIn
@@ -177,7 +179,7 @@ async def unexpected_err(request: Request, exc: Exception):
 # --- Startseite / Weiche --------------------------------------------------
 @app.get("/ueber")
 def about_page(request: Request):
-    return _render(request, "about.html", {"version": "1.0.7"})
+    return _render(request, "about.html", {"version": "1.0.8"})
 
 
 @app.get("/einrichtung")
@@ -778,12 +780,25 @@ def customer_json(cust_id: int, request: Request, db: Session = Depends(get_db))
     }
 
 
+def _abgleich(pdf_rel: str, xml_rel: str):
+    """Vergleich von PDF und XML. Fehlt eine Datei, entfällt er."""
+    if not (pdf_rel and xml_rel):
+        return None
+    try:
+        ordner = Path(_cfg.data_dir)
+        return pdf_abgleich.vergleiche((ordner / pdf_rel).read_bytes(), (ordner / xml_rel).read_bytes())
+    except OSError:
+        return None
+
+
 @app.get("/rechnung/{inv_id}")
 def invoice_detail(inv_id: int, request: Request, db: Session = Depends(get_db)):
     inv = db.get(Invoice, inv_id)
     if not inv:
         raise HTTPException(404)
-    return _render(request, "invoice_detail.html", {"inv": inv})
+    # Abweichungen gleich zeigen, vor allem nach dem Hochladen eines eigenen PDFs
+    return _render(request, "invoice_detail.html",
+                   {"inv": inv, "abgleich": _abgleich(inv.pdf_path, inv.xml_path)})
 
 
 @app.get("/rechnung/{inv_id}/pdf")
@@ -834,7 +849,9 @@ def invoice_verify(inv_id: int, request: Request, db: Session = Depends(get_db))
 
     return _render(request, "verify.html",
                    {"inv": inv, "verify": result, "pretty_xml": pretty_xml,
-                    "validation": validation})
+                    "validation": validation,
+                    "abgleich": pdf_abgleich.vergleiche(pdf_bytes, result.xml_bytes)
+                    if result.xml_bytes else None})
 
 
 @app.get("/rechnung/{inv_id}/versenden")
@@ -976,6 +993,7 @@ def incoming_detail(rid: int, request: Request, db: Session = Depends(get_db)):
 
     # Volle EN-16931-Validierung on-the-fly
     validation = None
+    einzug = None
     pretty_xml = ""
     xml_bytes = None
     pdf_a3 = None
@@ -994,6 +1012,7 @@ def incoming_detail(rid: int, request: Request, db: Session = Depends(get_db)):
         try:
             from lxml import etree as _et
             parsed = _et.fromstring(xml_bytes)
+            einzug = lastschrift(parsed)
             pretty_xml = '<?xml version="1.0" encoding="UTF-8"?>\n' + _et.tostring(
                 parsed, pretty_print=True, encoding="unicode", xml_declaration=False)
         except Exception:
@@ -1002,8 +1021,9 @@ def incoming_detail(rid: int, request: Request, db: Session = Depends(get_db)):
             xml_bytes, source_kind=rec.source_kind, pdf_a3=pdf_a3)
 
     return _render(request, "incoming_detail.html",
-                   {"rec": rec, "validation": validation,
-                    "pretty_xml": pretty_xml})
+                   {"rec": rec, "validation": validation, "einzug": einzug,
+                    "pretty_xml": pretty_xml,
+                    "abgleich": _abgleich(rec.pdf_path, rec.xml_path)})
 
 
 @app.get("/eingang/{rid}/datei")

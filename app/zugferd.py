@@ -196,10 +196,10 @@ def build_xml(inv: Invoice) -> bytes:
         <ram:RateApplicablePercent>{_fmt(grp.rate)}</ram:RateApplicablePercent>
       </ram:ApplicableTradeTax>""")
 
-    # BT-10 BuyerReference ist PFLICHT nach EN 16931 (Business Rule BR-DE-15).
+    # BT-10 BuyerReference ist nur bei XRechnung Pflicht (BR-DE-15), manche
+    # Prüfprogramme verlangen sie aber auch bei ZUGFeRD.
     # Wenn der Nutzer keine Referenz eingetragen hat, verwenden wir die
-    # Rechnungsnummer als Fallback - nie leer lassen, sonst ist die XML
-    # formal unvollständig und Validierer melden Fehler.
+    # Rechnungsnummer als Fallback - nie leer lassen.
     buyer_ref = inv.buyer_reference or inv.invoice_number
     cur = escape(inv.currency)
 
