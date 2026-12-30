@@ -19,9 +19,12 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
 from typing import Optional
 
 from lxml import etree
+
+from .saxon_prozess import transformiere
 
 _NS_CII = {
     "rsm": "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100",
@@ -644,10 +647,9 @@ def _run_official_schematron(xml_bytes: bytes, rep: ValidationReport,
     """Führt die offiziellen EN-16931-Schematron-Regeln aus - gleicher
     Regelsatz, den die KoSIT-Validator-Konfiguration für XRechnung nutzt.
     Diese ~200 Regeln liegen als vorkompilierte XSLT-Datei bei und werden
-    mit lxml direkt lokal ausgeführt - KEINE Daten verlassen den Rechner.
+    mit Saxon direkt lokal ausgeführt - KEINE Daten verlassen den Rechner.
     """
-    from pathlib import Path as _Path
-    rules_dir = _Path(__file__).parent / "validation_rules"
+    rules_dir = Path(__file__).parent / "validation_rules"
     xslt_file = rules_dir / ("cii-en16931.xslt" if kind == "cii" else "ubl-en16931.xslt")
     if not xslt_file.exists():
         rep.warn("Schematron",
@@ -656,10 +658,10 @@ def _run_official_schematron(xml_bytes: bytes, rep: ValidationReport,
                  "Prüfung: XSLT-Datei bereitstellen.")
         return
     try:
-        xslt_doc = etree.parse(str(xslt_file))
-        transform = etree.XSLT(xslt_doc)
-        xml_doc = etree.fromstring(xml_bytes)
-        result = transform(xml_doc)
+        # Von lxml gelesen und ohne DOCTYPE weitergegeben: So lädt Saxon aus einer
+        # fremden Rechnung keine externen Dateien oder Adressen nach.
+        xml = etree.tostring(etree.fromstring(xml_bytes), encoding="unicode")
+        result = etree.fromstring(transformiere(xml, xslt_file))
     except Exception as e:
         rep.warn("Schematron", "Offizielle Schematron-Prüfung konnte nicht laufen",
                  f"{type(e).__name__}: {e}")

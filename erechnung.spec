@@ -18,7 +18,7 @@ hidden += collect_submodules("webview")
 hidden += collect_submodules("playwright")
 hidden += ["fastapi", "starlette", "jinja2", "sqlalchemy", "pydantic",
            "lxml", "lxml.etree", "multipart", "email.mime", "email.mime.text",
-           "segno", "fitz"]
+           "segno", "fitz", "saxonche"]
 
 if sys.platform == "darwin":
     hidden += collect_submodules("objc")

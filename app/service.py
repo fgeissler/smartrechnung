@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from .config import Company
 from .hashing import chain_hash, content_hash, file_sha256
+from .steuer import steuergruppen
 from .models import AuditLog, Invoice, InvoiceItem
 from .pdf import render_invoice_pdf
 from .qrcode_gen import generate_payment_qr
@@ -103,10 +104,11 @@ def _build_invoice_entity(data: InvoiceIn, company: Company) -> Invoice:
         buyer_country=data.buyer_country, buyer_tax_id=data.buyer_tax_id,
         buyer_email=data.buyer_email, buyer_reference=data.buyer_reference,
         notes=data.notes, payment_terms=data.payment_terms,
+        # Muss vor dem XML feststehen, davon hängt die Steuerkategorie ab
+        tax_regime=company.tax_regime, reverse_charge=data.reverse_charge,
     )
 
     net_total = Decimal("0")
-    tax_total = Decimal("0")
     for i, it in enumerate(data.items, start=1):
         line = InvoiceItem(
             position=i, description=it.description, quantity=it.quantity,
@@ -114,8 +116,8 @@ def _build_invoice_entity(data: InvoiceIn, company: Company) -> Invoice:
         )
         inv.items.append(line)
         net_total += line.net_amount
-        tax_total += line.tax_amount
     inv.net_total = net_total.quantize(Decimal("0.01"))
+    tax_total = sum((g.tax for g in steuergruppen(inv.items)), Decimal("0"))
     inv.tax_total = tax_total.quantize(Decimal("0.01"))
     inv.gross_total = (net_total + tax_total).quantize(Decimal("0.01"))
     return inv

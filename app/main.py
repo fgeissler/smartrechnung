@@ -557,11 +557,6 @@ async def new_invoice_submit(request: Request, db: Session = Depends(get_db)):
         else:
             inv = create_invoice(db, data, c)
 
-        # Steuerregime + Reverse-Charge auf der Rechnung mitspeichern
-        inv.tax_regime = c.tax_regime
-        inv.reverse_charge = data.reverse_charge
-        db.commit()
-
         if form.get("save_customer") or form.get("default_customer"):
             _remember_customer(db, c, _parse_buyer(form), form.get("customer_id") or "",
                                bool(form.get("default_customer")))

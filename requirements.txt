@@ -11,6 +11,8 @@ pydantic==2.10.4
 playwright==1.49.0
 factur-x==3.5
 lxml==6.2.1
+# XSLT 2.0 für die offiziellen EN-16931-Regeln, lxml kann nur 1.0
+saxonche==13.1.1
 python-dateutil==2.9.0.post0
 pymupdf==1.25.1
 segno==1.6.1
