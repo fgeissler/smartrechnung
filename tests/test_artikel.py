@@ -63,3 +63,38 @@ def test_positionen_mit_luecke_und_mehrzeilig(client):
         xml = (config.DATA_DIR / inv.xml_path).read_text(encoding="utf-8")
     assert ("<ram:Name>Geleistete Stunden</ram:Name>"
             "<ram:Description>Kostenstelle: 5262 0300\nArt: &lt;1&gt;</ram:Description>") in xml
+
+
+def test_design_aus_pdf_uebernimmt_keine_inhalte(client):
+    import fitz
+
+    def pdf(nr, **pos):
+        r = client.post("/neu", data={**POST, **RECHNUNG, "invoice_number": nr, **pos})
+        assert r.status_code == 303, r.text
+        return client.get(r.headers["location"] + "/pdf").content
+
+    alt = pdf("ALT-1", desc_1="Alte Beratung")
+    r = client.post(f"/firmen/{client.slug}/vorlage-aus-pdf",
+                    files={"pdf_file": ("alt.pdf", alt, "application/pdf")})
+    assert r.status_code == 200 and "Design übernommen" in r.text
+
+    text = fitz.open(stream=pdf("NEU-1", desc_1="Fahrtkosten", qty_1="1", price_1="7"))[0].get_text()
+    assert "Fahrtkosten" in text and "8,33" in text
+    assert "Alte Beratung" not in text and "ALT-1" not in text and "9.579,50" not in text
+
+
+def test_schrift_kommt_in_der_vorlage_an(client, monkeypatch):
+    import fitz
+    from app import branding, pdf
+
+    seite = fitz.open()
+    seite.new_page()
+    leer = seite.tobytes()
+    c = config.get_company(client.slug)
+    branding.save_branding(c, {"font_family": '"Courier New", serif; } </style><b>'})
+    html = []
+    monkeypatch.setattr(pdf, "_render_pdf_in_thread", lambda url: html.append(
+        next(c.assets_dir.glob(".invoice_render_*")).read_text(encoding="utf-8")) or leer)
+    r = client.post("/neu", data={**POST, **RECHNUNG, "invoice_number": "S-1"})
+    assert r.status_code == 303
+    assert 'font-family: "Courier New", serif  styleb,' in html[0]

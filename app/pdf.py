@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import concurrent.futures
 import os
+import re
 import sys
 import time
 import tempfile
@@ -22,6 +23,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
+from markupsafe import Markup
 
 from .branding import load_branding
 from .config import Company, DATA_DIR
@@ -84,6 +86,10 @@ def render_invoice_pdf(inv: Invoice, company: Company) -> bytes:
     env.filters["qty"] = _fmt_qty
 
     template = env.get_template(template_name)
+    # Schriftnamen stehen in <style>. Dort würde Jinja die Anführungszeichen zu
+    # &#34; machen und der Browser die Angabe verwerfen. Deshalb nur harmlose
+    # Zeichen zulassen und unverändert einsetzen.
+    branding["font_family"] = Markup(re.sub(r'[^\w\s,"\'\-]', "", branding["font_family"]))
     html_text = template.render(inv=inv, items=inv.items, branding=branding)
     _diag(f"  Jinja-Render fertig, HTML {len(html_text)} Zeichen")
 
