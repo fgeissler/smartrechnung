@@ -29,7 +29,15 @@ class SellerNotConfiguredError(RuntimeError):
     pass
 
 
+def _fixed(value, places: int) -> str:
+    """Zahl mit fester Stellenzahl, genau so, wie SQLAlchemy sie aus SQLite
+    zurückliest. Sonst ergibt die Eingabe "3" einen anderen Hash als der
+    gespeicherte Wert "3.000", und verify_chain meldet eine Manipulation."""
+    return f"{float(value):.{places}f}"
+
+
 def _invoice_payload(inv: Invoice) -> dict:
+    # Die Stellenzahlen entsprechen den Numeric-Spalten in models.py.
     return {
         "number": inv.invoice_number,
         "issue_date": inv.issue_date,
@@ -44,11 +52,14 @@ def _invoice_payload(inv: Invoice) -> dict:
             "reference": inv.buyer_reference,
         },
         "items": [
-            {"pos": it.position, "description": it.description, "quantity": it.quantity,
-             "unit": it.unit, "unit_price": it.unit_price, "tax_rate": it.tax_rate}
+            {"pos": it.position, "description": it.description, "quantity": _fixed(it.quantity, 3),
+             "unit": it.unit, "unit_price": _fixed(it.unit_price, 4),
+             "tax_rate": _fixed(it.tax_rate, 2)}
             for it in inv.items
         ],
-        "net_total": inv.net_total, "tax_total": inv.tax_total, "gross_total": inv.gross_total,
+        "net_total": _fixed(inv.net_total, 2),
+        "tax_total": _fixed(inv.tax_total, 2),
+        "gross_total": _fixed(inv.gross_total, 2),
     }
 
 

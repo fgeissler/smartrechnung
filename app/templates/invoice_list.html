@@ -19,6 +19,18 @@
   </div>
   {% endif %}
 
+  {% if chain_issues %}
+  <div role="alert" style="padding:14px 18px; margin:16px 0; background:#fef2f2; border:1px solid #b91c1c; border-radius:10px">
+    <strong class="err">Achtung: Die Prüfsummen stimmen nicht.</strong>
+    <p style="margin:6px 0">Betroffen:
+      {{ chain_issues|map(attribute='invoice')|unique|join(', ') }}</p>
+    <p class="muted" style="margin:0">
+      Diese Rechnungen oder ihre Vorgänger wurden nachträglich geändert oder gelöscht.
+      Rechnungen aus einer Version vor 1.0.4 können auch ohne Änderung hier stehen.
+    </p>
+  </div>
+  {% endif %}
+
   {% if invoices %}
   <table>
     <thead><tr>
