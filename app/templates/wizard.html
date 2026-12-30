@@ -186,6 +186,7 @@
           <div style="grid-column:1/-1"><label>Name deiner Bank</label>
             <input name="seller_bank" placeholder="z.B. Volksbank Musterstadt"></div>
         </div>
+        {% include "_iban_js.html" %}
 
         <div class="hint" style="margin-top:16px">
           <label style="display:flex;align-items:center;gap:10px;cursor:pointer;margin:0">
@@ -292,6 +293,10 @@
         setTimeout(() => inp.style.borderColor = '', 2000);
         return;
       }
+    }
+    // Ungültige Eingaben (z.B. IBAN) hier zeigen, später wäre das Feld verborgen
+    for (const inp of step.querySelectorAll('input')) {
+      if (!inp.reportValidity()) return;
     }
     if (wizCurr < wizMax) wizShow(wizCurr + 1);
   }

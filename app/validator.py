@@ -13,12 +13,12 @@ from __future__ import annotations
 import re
 from decimal import Decimal
 
+from .bank import iban_fehler
 from .adresse import adressfehler
 from .config import Company
 from .schemas import InvoiceIn
 
 
-IBAN_RE = re.compile(r"^[A-Z]{2}\d{2}[A-Z0-9]+$")
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
@@ -139,10 +139,8 @@ def check_invoice(data: InvoiceIn, company: Company) -> list[str]:
                     "bitte Reverse-Charge oder USt-Befreiung aktivieren)")
 
     # --- IBAN-Format ---
-    iban = (company.seller_iban or "").replace(" ", "").upper()
-    if iban and not IBAN_RE.match(iban):
-        errors.append(f"BR-61: IBAN '{company.seller_iban}' hat ungültiges Format "
-                      "(erwartet: Länderkürzel + 2 Prüfziffern + Kontonummer)")
+    if iban_fehler(company.seller_iban):
+        errors.append(f"BR-61: IBAN '{company.seller_iban}' in den Firmendaten: {iban_fehler(company.seller_iban)}")
 
     # --- E-Mail des Empfängers (optional, aber wenn gesetzt dann valide) ---
     if getattr(data, "buyer_email", None):

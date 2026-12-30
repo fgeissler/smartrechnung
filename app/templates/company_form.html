@@ -83,6 +83,7 @@
       <div><label>Bank</label>
         <input name="seller_bank" value="{{ company.seller_bank if company else '' }}"></div>
     </div>
+    {% include "_iban_js.html" %}
 
     <div style="margin-top:14px;background:#f0f9ff;padding:10px 14px;border-radius:6px;border-left:3px solid #3b82f6">
       <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin:0" id="smtp">

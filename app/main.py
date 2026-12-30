@@ -33,6 +33,7 @@ from . import mailer
 from .models import Article, Customer, IncomingInvoice, Invoice
 from .schemas import InvoiceIn, InvoiceItemIn
 from .sicherheit import LokalerSchutz, freier_stamm, sicherer_dateiname
+from .bank import bank_zu, iban_fehler, normalisiert
 from .nummern import formatiere
 from .zahlen import zahl
 from .service import (
@@ -243,6 +244,18 @@ def _nummernformat_fehler(form) -> str:
     return ""
 
 
+@app.get("/iban-pruefung")
+def check_iban(iban: str = ""):
+    """Prüfung bei der Eingabe, mit BIC und Bankname zum Ausfüllen."""
+    fehler = iban_fehler(iban)
+    bank = None if fehler else bank_zu(iban)
+    hinweis = ""
+    if not fehler and normalisiert(iban).startswith("DE") and not bank:
+        hinweis = "Prüfsumme richtig, aber die Bankleitzahl ist nicht bekannt. Bitte prüfen, BIC und Bank selbst eintragen."
+    return {"fehler": fehler, "hinweis": hinweis,
+            "bic": bank.bic if bank else "", "bank": bank.name if bank else ""}
+
+
 @app.get("/rechnungsnummer-vorschau")
 def number_preview(format: str = "", next: str = "1"):
     """Beispiel für die Formulare: die nächsten beiden Rechnungsnummern."""
@@ -268,9 +281,12 @@ async def company_new_save(request: Request):
     form = await request.form()
     data = {k: form.get(k) for k in form}
     data["next_number"] = form.get("next_number") or 1
+    data["seller_iban"] = normalisiert(form.get("seller_iban"))
     fehler = _nummernformat_fehler(form)
     if fehler:
         return _err_page(request, "Format der Rechnungsnummer ungültig", fehler, 400)
+    if iban_fehler(form.get("seller_iban")):
+        return _err_page(request, "IBAN ungültig", iban_fehler(form.get("seller_iban")), 400)
     try:
         c = create_company(data)
     except ValueError as e:
@@ -302,6 +318,8 @@ async def company_edit_save(slug: str, request: Request):
     fehler = _nummernformat_fehler(form)
     if fehler:
         return _err_page(request, "Format der Rechnungsnummer ungültig", fehler, 400)
+    if iban_fehler(form.get("seller_iban")):
+        return _err_page(request, "IBAN ungültig", iban_fehler(form.get("seller_iban")), 400)
     c.update({
         "display_name": form.get("display_name"),
         "seller_name": form.get("seller_name"),
@@ -312,7 +330,7 @@ async def company_edit_save(slug: str, request: Request):
         "seller_tax_id": form.get("seller_tax_id"),
         "seller_tax_number": form.get("seller_tax_number"),
         "seller_email": form.get("seller_email"),
-        "seller_iban": form.get("seller_iban"),
+        "seller_iban": normalisiert(form.get("seller_iban")),
         "seller_bic": form.get("seller_bic"),
         "seller_bank": form.get("seller_bank"),
         "seller_managers": (form.get("seller_managers") or "").strip(),
