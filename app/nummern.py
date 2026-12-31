@@ -62,16 +62,28 @@ def _einsetzen(teile, tag: date, **weitere: int) -> str:
 
 def ordner(pfad: str, tag: Optional[date] = None) -> Path:
     """Speicherort zum Datum. ValueError mit Erklärung, wenn er nicht stimmt."""
-    teile, fehler = _zerlege(pfad, DATUM)
+    ziel, fehler = _ordner(pfad, tag)
     if fehler:
         raise ValueError(fehler)
+    return ziel
+
+
+def ordner_fehler(pfad: str) -> str:
+    """Hinweis für den Benutzer oder leerer Text, wenn der Speicherort stimmt."""
+    return _ordner(pfad, None)[1]
+
+
+def _ordner(pfad: str, tag: Optional[date]) -> tuple[Path, str]:
+    teile, fehler = _zerlege(pfad, DATUM)
+    if fehler:
+        return Path(), fehler
     try:
         ziel = Path(_einsetzen(teile, tag or date.today())).expanduser()
     except RuntimeError:
         ziel = Path()
     if not ziel.is_absolute():
-        raise ValueError("Bitte den vollständigen Pfad eintragen, z. B. ~/Documents/Rechnungen/{year}")
-    return ziel
+        return ziel, "Bitte den vollständigen Pfad eintragen, z. B. ~/Documents/Rechnungen/{year}"
+    return ziel, ""
 
 
 def zaehler_aus(fmt: str, nummer: str) -> Optional[int]:

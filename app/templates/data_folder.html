@@ -41,7 +41,8 @@
       const zeile = document.getElementById('cloud_zeile');
       if (!ziel.value.trim()) { aus.textContent = ''; zeile.hidden = true; ziel.setCustomValidity(''); return; }
       try {
-        const d = await (await fetch('/datenordner/pruefung?' + new URLSearchParams({ ziel: ziel.value }))).json();
+        const d = await (await fetch('/datenordner/pruefung',
+          { method: 'POST', body: new URLSearchParams({ ziel: ziel.value }) })).json();
         if (lauf !== zielLauf) return;  // inzwischen weitergetippt
         aus.className = d.ok && !d.hinweis ? 'ok' : 'err';
         aus.textContent = d.ok ? (d.hinweis || `Neuer Ort: ${d.ziel}`) : d.fehler;
