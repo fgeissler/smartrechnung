@@ -54,6 +54,9 @@ Alles liegt lokal auf deinem Rechner in einem Ordner namens `SmartRechnung`:
 - **macOS:** `~/Documents/SmartRechnung`
 - **Linux:** `~/.local/share/SmartRechnung`
 
+Unter „Einstellungen“ > „Datenordner“ kannst du alles an einen anderen Ort
+umziehen. Cloud-Ordner und Netzlaufwerke sind dafür nicht geeignet.
+
 Darin findest du:
 - `invoices/<Jahr>/<Nummer>.pdf` — deine erzeugten E-Rechnungen
 - `invoices/<Jahr>/<Nummer>.xml` — das XML zusätzlich einzeln (Backup)

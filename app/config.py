@@ -13,34 +13,20 @@ Die aktive Firma wird pro Browsersitzung in einem Cookie gehalten.
 from __future__ import annotations
 
 import json
-import os
 import re
 import hashlib
 import shutil
 import unicodedata
-import sys
 from datetime import date
 from pathlib import Path
 from typing import Optional
 
+from . import datenort
 from .nummern import formatiere, zaehler_aus
 
 
 # --- Datenverzeichnis ---------------------------------------------------
-def default_data_dir() -> Path:
-    env = os.environ.get("ERECHNUNG_DATA_DIR")
-    if env:
-        return Path(env).expanduser().resolve()
-    if sys.platform.startswith("win"):
-        base = Path(os.environ.get("USERPROFILE", "~")) / "Documents"
-    elif sys.platform == "darwin":
-        base = Path.home() / "Documents"
-    else:
-        base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
-    return (base / "SmartRechnung").resolve()
-
-
-DATA_DIR: Path = default_data_dir()
+DATA_DIR: Path = datenort.aktuell()
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 COMPANIES_DIR = DATA_DIR / "companies"

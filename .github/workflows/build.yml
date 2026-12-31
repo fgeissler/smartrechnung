@@ -18,7 +18,7 @@ jobs:
             artifact: SmartRechnung-Windows.zip
             archive: "pwsh -Command Compress-Archive -Path dist/* -DestinationPath SmartRechnung-Windows.zip"
             allow-fail: false
-          - os: macos-15
+          - os: macos-latest  # Apple Silicon, zurzeit macOS 26
             artifact: SmartRechnung-macOS.zip
             archive: "cd dist && zip -ry ../SmartRechnung-macOS.zip ."
             allow-fail: true

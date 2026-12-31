@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import quote
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
+from fastapi import Depends, FastAPI, Form, HTTPException, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
@@ -30,6 +30,7 @@ from .db import Base, engine, get_db
 from . import einvoice_reader
 from . import einvoice_validator
 from . import gobd_export
+from . import datenort, umzug
 from . import pdf_abgleich
 from .lastschrift import lastschrift
 from . import mailer
@@ -84,7 +85,8 @@ with engine.begin() as conn:
 
 
 app = FastAPI(title="E-Rechnung", docs_url=None, redoc_url=None, openapi_url=None)
-app.add_middleware(LokalerSchutz)
+app.add_middleware(umzug.Umzugssperre)
+app.add_middleware(LokalerSchutz)  # zuletzt = außen, prüft jede Anfrage zuerst
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 templates.env.filters["zahl"] = zahl
 # Mengeneinheiten nach UN/ECE Rec 20
@@ -175,7 +177,7 @@ async def unexpected_err(request: Request, exc: Exception):
     return _err_page(
         request, "Technischer Fehler",
         f"Etwas ist unerwartet schiefgelaufen: {type(exc).__name__}: {short}\n\n"
-        "Details stehen in Documents/SmartRechnung/startup.log. "
+        "Details stehen in der Datei startup.log im Datenordner. "
         "Deine bisherigen Rechnungen sind sicher gespeichert.",
         500,
     )
@@ -184,7 +186,7 @@ async def unexpected_err(request: Request, exc: Exception):
 # --- Startseite / Weiche --------------------------------------------------
 @app.get("/ueber")
 def about_page(request: Request):
-    return _render(request, "about.html", {"version": "1.0.10"})
+    return _render(request, "about.html", {"version": "1.0.11"})
 
 
 @app.get("/einrichtung")
@@ -202,7 +204,7 @@ def settings_dashboard(request: Request, db: Session = Depends(get_db)):
     c = active_company(request) or companies[0]
     customer_count = db.query(Customer).filter(Customer.company_slug == c.slug).count() if c else 0
     return _render(request, "settings_dashboard.html",
-                   {"customer_count": customer_count,
+                   {"customer_count": customer_count, "datenordner": _cfg.data_dir,
                     "article_count": len(_articles(db, c))})
 
 
@@ -224,6 +226,75 @@ def index(request: Request, db: Session = Depends(get_db)):
     chain_issues = verify_chain(db, c)
     return _render(request, "invoice_list.html",
                    {"invoices": invoices, "chain_issues": chain_issues})
+
+
+# --- Datenordner -----------------------------------------------------------
+def _app_fenster():
+    """Fenster der Desktop-App oder None, wenn die Seite im Browser läuft."""
+    webview = sys.modules.get("webview")
+    return webview.windows[0] if webview and webview.windows else None
+
+
+def _datenordner_seite(request: Request, ziel: str = "", fehler: str = ""):
+    jetzt = Path(_cfg.data_dir)
+    return _render(request, "data_folder.html",
+                   {"jetzt": jetzt, "groesse": umzug.groesse(jetzt), "fest": bool(datenort.vorgabe()),
+                    "auswahl": _app_fenster() is not None, "ziel": ziel, "fehler": fehler},
+                   status_code=400 if fehler else 200)
+
+
+@app.get("/datenordner")
+def data_folder(request: Request):
+    return _datenordner_seite(request)
+
+
+@app.get("/datenordner/pruefung")
+def data_folder_check(ziel: str = ""):
+    try:
+        neu = umzug.pruefe(ziel, Path(_cfg.data_dir))
+    except umzug.UmzugFehler as e:
+        return {"ok": False, "fehler": str(e)}
+    dienst = umzug.cloud(neu)
+    return {"ok": True, "ziel": str(neu), "hinweis": dienst and (
+        f"Der Ordner liegt in {dienst}. Wird die Datenbank während der Arbeit abgeglichen oder "
+        "auf zwei Rechnern geöffnet, kann sie beschädigt werden.")}
+
+
+@app.post("/datenordner/auswaehlen")
+def data_folder_choose():
+    fenster = _app_fenster()
+    wahl = fenster and fenster.create_file_dialog(sys.modules["webview"].FOLDER_DIALOG)
+    if not wahl:
+        return {"ordner": ""}
+    p = Path(wahl if isinstance(wahl, str) else wahl[0])
+    return {"ordner": str(p if p.name == "SmartRechnung" else p / "SmartRechnung")}
+
+
+@app.post("/datenordner")
+def data_folder_move(request: Request, ziel: str = Form(""), trotzdem: str = Form("")):
+    if datenort.vorgabe():
+        return _datenordner_seite(request, ziel, "Der Ordner ist fest vorgegeben.")
+    quelle = Path(_cfg.data_dir)
+    try:
+        neu = umzug.pruefe(ziel, quelle)
+        if umzug.cloud(neu) and not trotzdem:
+            raise umzug.UmzugFehler(f"Der Ordner liegt in {umzug.cloud(neu)}. Bitte bestätige, dass du ihn "
+                                    "trotzdem verwenden möchtest.")
+        umzug.Umzugssperre.umziehen(quelle, neu)
+    except umzug.UmzugFehler as e:
+        return _datenordner_seite(request, ziel, str(e))
+    except Exception:
+        _protokolliere("UMZUG")
+        return _datenordner_seite(request, ziel, "Der Umzug ist gescheitert, es gilt weiter der bisherige Ordner. "
+                                  "Details stehen in der Datei startup.log im Datenordner.")
+    return RedirectResponse("/datenordner", status_code=303)
+
+
+@app.post("/datenordner/beenden")
+def data_folder_quit():
+    if umzug.Umzugssperre.zustand == "fertig" and (fenster := _app_fenster()):
+        fenster.destroy()
+    return HTMLResponse("<p>Du kannst dieses Fenster jetzt schließen und SmartRechnung neu starten.</p>")
 
 
 # --- Firmen-Umschalter ---------------------------------------------------
@@ -1183,7 +1254,7 @@ def _speicherfehler(was: str, e: OSError) -> JSONResponse:
     elif e.errno == errno.ENOSPC:
         grund = "Der Datenträger ist voll."
     else:
-        grund = "Details stehen in Documents/SmartRechnung/startup.log."
+        grund = "Details stehen in der Datei startup.log im Datenordner."
     return JSONResponse({"ok": False, "error": f"{was} konnte nicht gespeichert werden. {grund}"},
                         status_code=500)
 
