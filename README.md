@@ -41,7 +41,8 @@ fertige Vorlagen zum Umschalten:
 - `minimal.html` — reduziertes Layout
 
 Du kannst eigene daneben legen — das ist normales HTML/CSS, lässt sich mit
-jedem Texteditor bearbeiten. In den Einstellungen wählst du dann aus, welche
+jedem Texteditor bearbeiten. Bilder müssen im Ordner `branding/` der Firma
+liegen: Beim Erzeugen des PDFs lädt die App nichts aus dem Internet. In den Einstellungen wählst du dann aus, welche
 Vorlage für deine Rechnungen genutzt wird. Logo, Farben und Fußzeilen stellst
 du auch dort ein — ohne eine Datei anfassen zu müssen.
 
@@ -60,6 +61,10 @@ Darin findest du:
 - `templates/` — Rechnungsvorlagen zum Anpassen
 - `branding/` — dein Logo
 - `seller.json`, `branding.json` — deine Einstellungen
+- `geloeschte-firmen/` — Rechnungen von Firmen, die du in der App gelöscht hast
+
+Das SMTP-Passwort steht unverschlüsselt in `seller.json`. Nimm am besten ein
+eigenes App-Passwort deines Mail-Anbieters.
 
 **Dieser Ordner ist dein Backup-Ziel.** Sichere ihn regelmäßig auf einen
 USB-Stick oder in die Cloud deiner Wahl (10 Jahre Aufbewahrungspflicht).
@@ -78,22 +83,21 @@ Die App erfüllt die wichtigsten Punkte der deutschen GoBD-Vorschriften:
 
 ## Für Entwickler — selbst bauen
 
-Falls du den Installer selbst bauen willst:
+Du brauchst Python 3.12. So startest du die App zum Entwickeln:
 
 ```bash
-# Linux-System-Libs (nur auf Linux-Build-Maschinen)
-sudo apt install libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b \
-    libcairo2 libgdk-pixbuf-2.0-0 libffi-dev shared-mime-info
-
-python -m venv .venv && source .venv/bin/activate
+python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
-# App direkt starten (zum Entwickeln)
-python launcher.py
+# Chromium für die PDF-Erzeugung
+python -m playwright install chromium
 
-# Installer bauen (Ergebnis in dist/)
-pyinstaller erechnung.spec --clean
+python launcher.py
 ```
+
+Die fertigen Pakete baut GitHub. Der Aufruf `pyinstaller erechnung.spec --clean`
+allein reicht dafür nicht: Der Workflow packt zusätzlich Chromium ein und erzeugt
+auf dem Mac das Icon.
 
 Der Workflow in `.github/workflows/build.yml` baut bei einem Git-Tag `v*`
 automatisch Installer für Windows, macOS und Linux und hängt sie an das
@@ -101,7 +105,8 @@ GitHub-Release.
 
 ## Freunden geben
 
-1. Du taggst einmal `git tag v1.0.0 && git push --tags`.
+1. Du setzt einen neuen Tag und pushst ihn: `git tag v1.2.3 && git push origin v1.2.3`.
+   Der Name muss mit `v` beginnen, sonst baut GitHub nicht.
 2. GitHub baut die drei Installer.
 3. Du schickst deinem Onkel den Link zu `SmartRechnung-Windows.zip`.
 4. Er entpackt, doppelklickt, trägt seine Firmendaten ein, schreibt Rechnungen.
@@ -113,7 +118,7 @@ nie miteinander, kein Server dazwischen.
 
 Open Source, permissive Lizenzen. Verwendete Bibliotheken:
 - [FastAPI](https://fastapi.tiangolo.com/), [SQLAlchemy](https://sqlalchemy.org/), [Jinja2](https://palletsprojects.com/p/jinja/)
-- [WeasyPrint](https://weasyprint.org/) für PDF-Erzeugung
+- [Playwright](https://playwright.dev/python/) mit Chromium für PDF-Erzeugung
 - [factur-x](https://pypi.org/project/factur-x/) für ZUGFeRD-Einbettung
 - [pywebview](https://pywebview.flowrl.com/) für das Desktop-Fenster
 - [PyInstaller](https://pyinstaller.org/) für das Packaging

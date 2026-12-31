@@ -14,6 +14,12 @@ import webbrowser
 from pathlib import Path
 
 
+# Prüfprozess für die EN-16931-Regeln: kein Fenster, kein Server, kein Log
+if __name__ == "__main__" and sys.argv[1:2] == ["--en16931-regeln"]:
+    from app.saxon_prozess import main as _regeln
+    os._exit(_regeln(sys.argv[2:]))
+
+
 def _log_dir() -> Path:
     if sys.platform.startswith("win"):
         base = Path(os.environ.get("USERPROFILE", "~")) / "Documents"

@@ -59,12 +59,14 @@
   .pill { background: #eef2ff; color: var(--primary); padding: 2px 8px; border-radius: 999px; font-size: 0.8rem; }
   @media (max-width: 760px) { .grid, .grid-3 { grid-template-columns: 1fr; } }
   /* Toast für Datei-Download-Bestätigungen */
-  #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(120%);
+  #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(calc(100% + 24px));
+           visibility: hidden;
            background: #111827; color: #fff; padding: 14px 22px; border-radius: 10px;
            font-size: 0.95rem; box-shadow: 0 10px 30px rgba(0,0,0,0.25);
-           transition: transform 0.25s ease-out; z-index: 9999; max-width: 90%;
+           transition: transform 0.25s ease-out, visibility 0s 0.25s; z-index: 9999; max-width: 90%;
            display: flex; align-items: center; gap: 14px; }
-  #toast.show { transform: translateX(-50%) translateY(0); }
+  #toast.show { transform: translateX(-50%) translateY(0); visibility: visible;
+                transition: transform 0.25s ease-out; }
   #toast .toast-icon { font-size: 1.4rem; }
   #toast button { background: #3B82F6; color: #fff; border: 0; padding: 6px 12px;
                   border-radius: 6px; cursor: pointer; font-size: 0.85rem; }
