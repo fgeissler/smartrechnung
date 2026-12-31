@@ -140,7 +140,13 @@
        Leer lassen = Standard-Downloads-Ordner wird verwendet.</p>
     <label>Ordner-Pfad</label>
     <input name="save_folder" value="{{ company.save_folder }}"
-           placeholder="z.B. /Users/name/Documents/Rechnungen oder C:\Users\name\Rechnungen\2026">
+           placeholder="z.B. ~/Documents/Rechnungen/{year} oder C:\Users\name\Rechnungen\{year}">
+    {% include "_ordner_js.html" %}
+    <p class="muted">Diese Platzhalter kannst du einsetzen:
+       <code>{year}</code> &rarr; <strong>2026</strong>,
+       <code>{yy}</code> &rarr; <strong>26</strong>,
+       <code>{mm:02d}</code> &rarr; <strong>01</strong> bis <strong>12</strong>.
+       Es zählt das Rechnungsdatum, beim GoBD-Export der heutige Tag.</p>
     <p class="muted" style="font-size:0.8rem">
       Beispiele:<br>
       macOS: <code>/Users/{{ company.slug }}/Documents/Rechnungen</code><br>

@@ -159,13 +159,16 @@
     if (toastTimer) clearTimeout(toastTimer);
   }
 
-  // Zentrales Datei-Speichern - kopiert PDF/XML in den Downloads-Ordner und
-  // öffnet sie im System-Viewer, OHNE die aktuelle Seite zu verlassen.
-  async function saveInvoiceFile(invoiceId, format, buttonEl) {
+  function saveInvoiceFile(invoiceId, format, buttonEl) {
+    return speichereDatei(`/rechnung/${invoiceId}`, `?format=${format}`, buttonEl);
+  }
+
+  // Zentrales Datei-Speichern: Der Server legt die Datei im Speicherordner ab,
+  // OHNE dass die Seite wechselt. Das App-Fenster kann nichts herunterladen.
+  async function speichereDatei(basis, parameter, buttonEl) {
     if (buttonEl) buttonEl.classList.add('is-loading');
     try {
-      const resp = await fetch(`/rechnung/${invoiceId}/speichern?format=${format}&oeffnen=true`,
-                               { method: 'POST' });
+      const resp = await fetch(`${basis}/speichern${parameter}`, { method: 'POST' });
       const data = await resp.json();
       if (!data.ok) {
         showToast('⚠ ' + (data.error || 'Fehler beim Speichern'), { icon: '⚠', duration: 10000 });
@@ -173,13 +176,14 @@
       }
       showToast(
         `Gespeichert: <strong>${data.filename}</strong><br>` +
-        `<span style="opacity:0.7;font-size:0.85em">in ${data.folder}</span>`,
+        `<span style="opacity:0.7;font-size:0.85em">in ${data.folder}</span>` +
+        (data.fehlend ? `<br>⚠ ${data.fehlend} Datei(en) fehlen im Archiv, siehe fehlende-dateien.txt` : ''),
         {
           duration: 10000,
           action: {
             label: 'Ordner öffnen',
             handler: () => {
-              fetch(`/rechnung/${invoiceId}/ordner-oeffnen?format=${format}`, { method: 'POST' });
+              fetch(`${basis}/ordner-oeffnen${parameter}`, { method: 'POST' });
             }
           }
         }

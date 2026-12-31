@@ -116,10 +116,11 @@
     <div class="status">{{ companies|length }} Firma(en)</div>
   </a>
 
-  <a class="settings-tile" href="/export/gobd">
+  <a class="settings-tile" href="/export/gobd"
+     onclick="event.preventDefault(); speichereDatei('/export/gobd', '', this)">
     <div class="icon">📦</div>
     <h3>GoBD-Export</h3>
-    <p>Komplettes Archiv aller Rechnungen für Finanzamt / Steuerberater (ZIP mit Hash-Chain)</p>
+    <p>Komplettes Archiv aller Rechnungen für Finanzamt / Steuerberater (ZIP im Speicherordner)</p>
     <div class="status">→ Exportieren</div>
   </a>
 

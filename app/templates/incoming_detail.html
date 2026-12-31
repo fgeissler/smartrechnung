@@ -33,8 +33,10 @@
   </table>
 
   <p style="margin-top:20px">
-    {% if rec.pdf_path %}<a class="btn" href="/eingang/{{ rec.id }}/datei?which=pdf">PDF herunterladen</a>{% endif %}
-    {% if rec.xml_path %}<a class="btn btn-secondary" href="/eingang/{{ rec.id }}/datei?which=xml">XML herunterladen</a>{% endif %}
+    {% if rec.pdf_path %}<button class="btn" type="button"
+            onclick="speichereDatei('/eingang/{{ rec.id }}', '?format=pdf', this)">⬇ PDF speichern &amp; öffnen</button>{% endif %}
+    {% if rec.xml_path %}<button class="btn btn-secondary" type="button"
+            onclick="speichereDatei('/eingang/{{ rec.id }}', '?format=xml', this)">⬇ XML speichern &amp; öffnen</button>{% endif %}
   </p>
 </div>
 

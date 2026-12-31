@@ -1,16 +1,19 @@
-"""Format der Rechnungsnummern, z. B. RE-{yy}{mm:02d}/{nn:04d}"""
+"""Platzhalter in Rechnungsnummern, z. B. RE-{yy}{mm:02d}/{nn:04d}, und im
+Speicherort, z. B. ~/Rechnungen/{year}"""
 
 from __future__ import annotations
 
 import re
 from datetime import date
+from pathlib import Path
 from string import Formatter
 from typing import Optional
 
-PLATZHALTER = ("year", "yy", "month", "mm", "nn")
+DATUM = ("year", "yy", "month", "mm")
+PLATZHALTER = (*DATUM, "nn")
 
 
-def _zerlege(fmt: str) -> tuple[list[tuple[str, Optional[str], str]], str]:
+def _zerlege(fmt: str, erlaubt: tuple[str, ...] = PLATZHALTER) -> tuple[list[tuple[str, Optional[str], str]], str]:
     """Zerlegt das Format in (Text, Platzhalter, Breite). Dazu ein Hinweis für
     den Benutzer, wenn es nicht stimmt, sonst ein leerer Text."""
     try:
@@ -20,14 +23,15 @@ def _zerlege(fmt: str) -> tuple[list[tuple[str, Optional[str], str]], str]:
     teile = []
     for text, feld, breite, umwandlung in roh:
         if feld is not None:
-            if feld not in PLATZHALTER or umwandlung:
+            if feld not in erlaubt or umwandlung:
                 return [], (f"Unbekannter Platzhalter {{{feld}}}. Möglich sind "
-                            + ", ".join(f"{{{p}}}" for p in PLATZHALTER) + ".")
+                            + ", ".join(f"{{{p}}}" for p in erlaubt) + ".")
             if not re.fullmatch(r"(0?[1-9]?d?)", breite or ""):
                 return [], (f"Unbekannte Angabe „{breite}“ bei {{{feld}}}. "
-                            "Beispiel für vier Stellen: {nn:04d}")
+                            + ("Beispiel für vier Stellen: {nn:04d}" if "nn" in erlaubt
+                               else "Beispiel für zwei Stellen: {mm:02d}"))
         teile.append((text, feld, breite or ""))
-    if not any(feld == "nn" for _, feld, _ in teile):
+    if "nn" in erlaubt and not any(feld == "nn" for _, feld, _ in teile):
         return [], "Die laufende Nummer {nn} fehlt. Sonst bekäme jede Rechnung dieselbe Nummer."
     return teile, ""
 
@@ -47,10 +51,27 @@ def _teile(fmt: str) -> list[tuple[str, Optional[str], str]]:
 def formatiere(fmt: str, n: int, tag: Optional[date] = None) -> str:
     """Rechnungsnummer zum Zählerstand n. ValueError mit Erklärung, wenn das
     Format nicht stimmt."""
-    tag = tag or date.today()
-    werte = {"year": tag.year, "yy": tag.year % 100, "month": tag.month, "mm": tag.month, "nn": n}
+    return _einsetzen(_teile(fmt), tag or date.today(), nn=n)
+
+
+def _einsetzen(teile, tag: date, **weitere: int) -> str:
+    werte = {"year": tag.year, "yy": tag.year % 100, "month": tag.month, "mm": tag.month, **weitere}
     return "".join(text + (format(werte[feld], breite) if feld else "")
-                   for text, feld, breite in _teile(fmt))
+                   for text, feld, breite in teile)
+
+
+def ordner(pfad: str, tag: Optional[date] = None) -> Path:
+    """Speicherort zum Datum. ValueError mit Erklärung, wenn er nicht stimmt."""
+    teile, fehler = _zerlege(pfad, DATUM)
+    if fehler:
+        raise ValueError(fehler)
+    try:
+        ziel = Path(_einsetzen(teile, tag or date.today())).expanduser()
+    except RuntimeError:
+        ziel = Path()
+    if not ziel.is_absolute():
+        raise ValueError("Bitte den vollständigen Pfad eintragen, z. B. ~/Documents/Rechnungen/{year}")
+    return ziel
 
 
 def zaehler_aus(fmt: str, nummer: str) -> Optional[int]:

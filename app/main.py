@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 import errno
-import io
 import os
 import sys
-import zipfile
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Optional
+from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
 from fastapi.exceptions import RequestValidationError
@@ -30,6 +29,7 @@ from .pdf_analyzer import analyze_pdf, save_logo
 from .db import Base, engine, get_db
 from . import einvoice_reader
 from . import einvoice_validator
+from . import gobd_export
 from . import pdf_abgleich
 from .lastschrift import lastschrift
 from . import mailer
@@ -37,7 +37,7 @@ from .models import Article, Customer, IncomingInvoice, Invoice
 from .schemas import InvoiceIn, InvoiceItemIn
 from .sicherheit import LokalerSchutz, freier_stamm, sicherer_dateiname
 from .bank import bank_zu, iban_fehler, normalisiert
-from .nummern import format_fehler, formatiere
+from .nummern import format_fehler, formatiere, ordner
 from .zahlen import zahl
 from .service import (
     InvoiceNumberTakenError, SellerNotConfiguredError,
@@ -184,7 +184,7 @@ async def unexpected_err(request: Request, exc: Exception):
 # --- Startseite / Weiche --------------------------------------------------
 @app.get("/ueber")
 def about_page(request: Request):
-    return _render(request, "about.html", {"version": "1.0.9"})
+    return _render(request, "about.html", {"version": "1.0.10"})
 
 
 @app.get("/einrichtung")
@@ -269,6 +269,25 @@ def number_preview(format: str = "", next: str = "1"):
     return {"ok": True, "beispiele": [formatiere(fmt, n), formatiere(fmt, n + 1)]}
 
 
+def _ordner_fehler(pfad: str) -> str:
+    try:
+        ordner(pfad)
+    except ValueError as e:
+        return str(e)
+    return ""
+
+
+@app.get("/speicherort-vorschau")
+def folder_preview(pfad: str = ""):
+    """Speicherort mit eingesetztem Datum. Legt nichts an."""
+    pfad = pfad.strip()
+    if not pfad:
+        return {"ok": True, "ordner": ""}
+    if fehler := _ordner_fehler(pfad):
+        return {"ok": False, "fehler": fehler}
+    return {"ok": True, "ordner": str(ordner(pfad))}
+
+
 @app.get("/firmen/neu")
 def company_new_form(request: Request):
     return _render(
@@ -322,6 +341,9 @@ async def company_edit_save(slug: str, request: Request):
         return _err_page(request, "Format der Rechnungsnummer ungültig", fehler, 400)
     if iban_fehler(form.get("seller_iban")):
         return _err_page(request, "IBAN ungültig", iban_fehler(form.get("seller_iban")), 400)
+    save_folder = (form.get("save_folder") or "").strip()
+    if save_folder and (fehler := _ordner_fehler(save_folder)):
+        return _err_page(request, "Speicherort ungültig", fehler, 400)
     c.update({
         "display_name": form.get("display_name"),
         "seller_name": form.get("seller_name"),
@@ -356,7 +378,7 @@ async def company_edit_save(slug: str, request: Request):
         "smtp_from_name": form.get("smtp_from_name") or "",
         "email_subject_tpl": form.get("email_subject_tpl") or "",
         "email_body_tpl": form.get("email_body_tpl") or "",
-        "save_folder": (form.get("save_folder") or "").strip(),
+        "save_folder": save_folder,
     })
 
     # Branding speichern
@@ -1041,6 +1063,39 @@ def incoming_file(rid: int, which: str = "pdf", db: Session = Depends(get_db)):
         headers={"Content-Disposition": f'attachment; filename="{full.name}"'})
 
 
+def _eingangsdatei(rid: int, format: str, db: Session) -> tuple[Path, Path, str]:
+    """Archivierte Datei, Speicherordner und Name der Kopie."""
+    rec = db.get(IncomingInvoice, rid)
+    rel = (rec.xml_path if format == "xml" else rec.pdf_path) if rec else ""
+    src = Path(_cfg.data_dir) / rel
+    if not rel or not src.is_file():
+        raise HTTPException(404)
+    tag = _belegdatum(rec.issue_date_str) or rec.received_at.date()
+    return src, _downloads_dir(get_company(rec.company_slug), tag), f"Eingang_{src.name}"
+
+
+@app.post("/eingang/{rid}/speichern")
+def incoming_save(rid: int, format: str = "pdf", oeffnen: bool = True, db: Session = Depends(get_db)):
+    try:
+        src, dl, name = _eingangsdatei(rid, format, db)
+    except HTTPException:
+        return JSONResponse({"ok": False, "error": "Die Datei fehlt im Archiv."}, status_code=404)
+    try:
+        ziel = _ablegen(src.read_bytes(), dl, name)
+    except OSError as e:
+        return _speicherfehler("Die Rechnung", e)
+    if oeffnen:
+        _open_file_in_system(ziel)
+    return JSONResponse({"ok": True, "filename": ziel.name, "folder": str(dl)})
+
+
+@app.post("/eingang/{rid}/ordner-oeffnen")
+def incoming_open_folder(rid: int, format: str = "pdf", db: Session = Depends(get_db)):
+    src, dl, name = _eingangsdatei(rid, format, db)
+    _reveal_in_system(_abgelegt(src.read_bytes(), dl, name) or dl)
+    return JSONResponse({"ok": True})
+
+
 @app.get("/rechnung/{inv_id}/xml")
 def invoice_xml(inv_id: int, db: Session = Depends(get_db)):
     inv = db.get(Invoice, inv_id)
@@ -1055,15 +1110,24 @@ def invoice_xml(inv_id: int, db: Session = Depends(get_db)):
     )
 
 
-def _downloads_dir(company=None) -> Path:
+def _belegdatum(text: str) -> Optional[date]:
+    """Datum einer Eingangsrechnung: 20261231 (CII) oder 2026-12-31 (UBL)."""
+    try:
+        return datetime.strptime((text or "").strip()[:10].replace("-", ""), "%Y%m%d").date()
+    except ValueError:
+        return None
+
+
+def _downloads_dir(company=None, tag: Optional[date] = None) -> Path:
     """Ordner für heruntergeladene Rechnungen. Wenn die Firma einen
     eigenen Speicher-Ordner konfiguriert hat, wird der verwendet.
+    Platzhalter wie {year} richten sich nach tag, sonst nach heute.
     Sonst Fallback auf ~/Downloads/SmartRechnung/."""
     if company is not None:
         custom = getattr(company, "save_folder", "") or ""
         if custom.strip():
             try:
-                p = Path(custom).expanduser()
+                p = ordner(custom, tag)
                 p.mkdir(parents=True, exist_ok=True)
                 # Testschreibrechte
                 test = p / ".write_test"
@@ -1112,6 +1176,35 @@ def _reveal_in_system(path: Path) -> None:
         pass
 
 
+def _speicherfehler(was: str, e: OSError) -> JSONResponse:
+    _protokolliere("SPEICHERN")
+    if isinstance(e, PermissionError):
+        grund = "Keine Schreibrechte im Ordner, oder die Datei ist gerade geöffnet."
+    elif e.errno == errno.ENOSPC:
+        grund = "Der Datenträger ist voll."
+    else:
+        grund = "Details stehen in Documents/SmartRechnung/startup.log."
+    return JSONResponse({"ok": False, "error": f"{was} konnte nicht gespeichert werden. {grund}"},
+                        status_code=500)
+
+
+def _abgelegt(inhalt: bytes, ordner: Path, name: str) -> Optional[Path]:
+    """Schon gespeicherte Datei mit genau diesem Inhalt."""
+    p = Path(name)
+    return next((k for k in sorted(ordner.glob(f"{p.stem}*{p.suffix}"))
+                 if k.stat().st_size == len(inhalt) and k.read_bytes() == inhalt), None)
+
+
+def _ablegen(inhalt: bytes, ordner: Path, name: str) -> Path:
+    """Speichert, ohne eine andere Datei zu überschreiben."""
+    p = Path(name)
+    ziel = _abgelegt(inhalt, ordner, name)
+    if ziel is None:
+        ziel = ordner / (freier_stamm(ordner, p.stem, (p.suffix,)) + p.suffix)
+        ziel.write_bytes(inhalt)
+    return ziel
+
+
 @app.post("/rechnung/{inv_id}/speichern")
 def invoice_save_to_downloads(inv_id: int, format: str = "pdf",
                               oeffnen: bool = True,
@@ -1144,7 +1237,7 @@ def invoice_save_to_downloads(inv_id: int, format: str = "pdf",
                             status_code=404)
 
     c = get_company(inv.company_slug) if inv.company_slug else None
-    dl = _downloads_dir(c)
+    dl = _downloads_dir(c, inv.issue_date)
     safe_num = sicherer_dateiname(inv.invoice_number)
     dst = dl / f"Rechnung_{safe_num}{suffix}"
     # Falls Datei existiert und identisch: nicht nochmal kopieren
@@ -1152,15 +1245,7 @@ def invoice_save_to_downloads(inv_id: int, format: str = "pdf",
         if not dst.exists() or dst.stat().st_size != src.stat().st_size:
             shutil.copy2(src, dst)
     except OSError as e:
-        _protokolliere("SPEICHERN")
-        if isinstance(e, PermissionError):
-            grund = "Keine Schreibrechte im Ordner, oder die Datei ist gerade geöffnet."
-        elif e.errno == errno.ENOSPC:
-            grund = "Der Datenträger ist voll."
-        else:
-            grund = "Details stehen in Documents/SmartRechnung/startup.log."
-        return JSONResponse({"ok": False, "error": f"Die Rechnung konnte nicht gespeichert werden. {grund}"},
-                            status_code=500)
+        return _speicherfehler("Die Rechnung", e)
 
     if oeffnen:
         _open_file_in_system(dst)
@@ -1178,7 +1263,7 @@ def invoice_open_folder(inv_id: int, format: str = "pdf",
     if not inv:
         return JSONResponse({"ok": False}, status_code=404)
     c = get_company(inv.company_slug) if inv.company_slug else None
-    dl = _downloads_dir(c)
+    dl = _downloads_dir(c, inv.issue_date)
     safe_num = sicherer_dateiname(inv.invoice_number)
     suffix = ".xml" if format == "xml" else ".pdf"
     dst = dl / f"Rechnung_{safe_num}{suffix}"
@@ -1187,66 +1272,39 @@ def invoice_open_folder(inv_id: int, format: str = "pdf",
 
 
 # --- GoBD-Export (pro Firma) ---------------------------------------------
-@app.get("/export/gobd")
-def gobd_export(request: Request, db: Session = Depends(get_db)):
+def _export_firma(request: Request) -> Company:
     c = active_company(request)
     if not c:
         raise HTTPException(400, "Keine Firma ausgewaehlt.")
+    return c
 
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-        rows = db.query(Invoice).filter(Invoice.company_slug == c.slug).order_by(Invoice.id.asc()).all()
-        for inv in rows:
-            for rel in (inv.pdf_path, inv.xml_path):
-                if rel:
-                    full = Path(_cfg.data_dir) / rel
-                    if full.exists():
-                        zf.write(full, arcname=rel)
-        lines = ["invoice_number;issue_date;content_hash;prev_hash;chain_hash;pdf_path;xml_path"]
-        for inv in rows:
-            lines.append(";".join([
-                inv.invoice_number, inv.issue_date.isoformat(),
-                inv.content_hash, inv.prev_hash, inv.chain_hash,
-                inv.pdf_path, inv.xml_path,
-            ]))
-        zf.writestr("hash-protokoll.csv", "\n".join(lines))
-        zf.writestr("verfahrensdokumentation.md", _verfahrensdoku(c))
-        issues = verify_chain(db, c)
-        zf.writestr("chain-verification.txt",
-                    "OK - alle Hashes konsistent\n" if not issues else "\n".join(str(i) for i in issues))
+
+@app.get("/export/gobd")
+def gobd_download(request: Request, db: Session = Depends(get_db)):
+    """Für den normalen Browser. Das App-Fenster kann nichts herunterladen."""
+    c = _export_firma(request)
     return Response(
-        content=buf.getvalue(), media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="gobd-export-{c.slug}.zip"'},
+        content=gobd_export.erstelle(db, c)[0], media_type="application/zip",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(f'gobd-export-{c.slug}.zip')}"},
     )
 
 
-def _verfahrensdoku(c: Company) -> str:
-    return f"""# Verfahrensdokumentation (GoBD-Kurzform)
+@app.post("/export/gobd/speichern")
+def gobd_speichern(request: Request, db: Session = Depends(get_db)):
+    c = _export_firma(request)
+    inhalt, fehlend = gobd_export.erstelle(db, c)
+    dl = _downloads_dir(c)
+    try:
+        ziel = _ablegen(inhalt, dl, f"GoBD-Export_{c.slug}_{date.today().isoformat()}.zip")
+    except OSError as e:
+        return _speicherfehler("Der Export", e)
+    return JSONResponse({"ok": True, "filename": ziel.name, "folder": str(dl), "fehlend": len(fehlend)})
 
-## System
-Selbst betriebene Desktop-Anwendung "E-Rechnung". Rechnungen werden als
-Hybrid-PDF (PDF/A-3 mit eingebettetem factur-x.xml) nach ZUGFeRD 2.x /
-EN 16931 erzeugt.
 
-## Erfassung
-Erfassung über Web-Formular im lokalen Browserfenster. Pflichtangaben nach
-UStG § 14 werden technisch vor dem Erzeugen geprüft; Rechnungsnummern sind
-pro Firma eindeutig.
-
-## Unveränderbarkeit
-Jede Rechnung erhaelt einen SHA-256-Hash über ihren normalisierten Inhalt.
-Dieser Hash wird mit dem Hash der vorherigen Rechnung derselben Firma
-verkettet. Jede nachtraegliche Änderung bricht die Kette und wird in der
-Oberflaeche rot hervorgehoben.
-
-## Aufbewahrung
-PDF und XML pro Rechnung: data/companies/{c.slug}/invoices/<Jahr>/<Nummer>.*.
-Frist: 10 Jahre.
-
-## Betreiber dieser Firma
-Firma: {c.seller_name}
-Anschrift: {c.seller_street}, {c.seller_postcode} {c.seller_city}
-USt-IdNr: {c.seller_tax_id}
-Steuernummer: {c.seller_tax_number}
-Steuerregime: {c.tax_regime}
-"""
+@app.post("/export/gobd/ordner-oeffnen")
+def gobd_ordner(request: Request):
+    c = _export_firma(request)
+    dl = _downloads_dir(c)
+    exporte = sorted(dl.glob(f"GoBD-Export_{c.slug}_*.zip"), key=lambda p: p.stat().st_mtime)
+    _reveal_in_system(exporte[-1] if exporte else dl)
+    return JSONResponse({"ok": True})
