@@ -54,6 +54,9 @@ Alles liegt lokal auf deinem Rechner in einem Ordner namens `SmartRechnung`:
 - **macOS:** `~/Documents/SmartRechnung`
 - **Linux:** `~/.local/share/SmartRechnung`
 
+Unter „Einstellungen“ > „Datenordner“ kannst du alles an einen anderen Ort
+umziehen. Cloud-Ordner und Netzlaufwerke sind dafür nicht geeignet.
+
 Darin findest du:
 - `invoices/<Jahr>/<Nummer>.pdf` — deine erzeugten E-Rechnungen
 - `invoices/<Jahr>/<Nummer>.xml` — das XML zusätzlich einzeln (Backup)
@@ -67,7 +70,7 @@ Das SMTP-Passwort steht unverschlüsselt in `seller.json`. Nimm am besten ein
 eigenes App-Passwort deines Mail-Anbieters.
 
 **Dieser Ordner ist dein Backup-Ziel.** Sichere ihn regelmäßig auf einen
-USB-Stick oder in die Cloud deiner Wahl (10 Jahre Aufbewahrungspflicht).
+USB-Stick oder in die Cloud deiner Wahl (8 Jahre Aufbewahrungspflicht für Rechnungen).
 
 ## GoBD-konform
 
@@ -79,7 +82,11 @@ Die App erfüllt die wichtigsten Punkte der deutschen GoBD-Vorschriften:
 - **Vollständig**: Jede Rechnung landet als PDF + XML im Ordner.
 - **Nachvollziehbar**: Audit-Log mit Zeitstempel in der Datenbank.
 - **Prüfer-tauglich**: Unter „GoBD-Export" bekommst du ein fertiges ZIP
-  mit allen Rechnungen, Hash-Protokoll und Verfahrensdokumentation.
+  mit allen Ausgangs- und Eingangsrechnungen, Hash- und Änderungsprotokoll
+  und Verfahrensdokumentation. Es landet im Speicherordner der Firma.
+
+Im Speicherort sind Platzhalter erlaubt, z. B. `~/Documents/Rechnungen/{year}`
+oder `{year}/{mm:02d}`. Es zählt das Rechnungsdatum.
 
 ## Für Entwickler — selbst bauen
 
