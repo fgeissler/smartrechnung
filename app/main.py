@@ -38,7 +38,7 @@ from .models import Article, Customer, IncomingInvoice, Invoice
 from .schemas import InvoiceIn, InvoiceItemIn
 from .sicherheit import LokalerSchutz, freier_stamm, sicherer_dateiname
 from .bank import bank_zu, iban_fehler, normalisiert
-from .nummern import format_fehler, formatiere, ordner
+from .nummern import format_fehler, formatiere, ordner, ordner_fehler
 from .zahlen import zahl
 from .service import (
     InvoiceNumberTakenError, SellerNotConfiguredError,
@@ -186,7 +186,7 @@ async def unexpected_err(request: Request, exc: Exception):
 # --- Startseite / Weiche --------------------------------------------------
 @app.get("/ueber")
 def about_page(request: Request):
-    return _render(request, "about.html", {"version": "1.0.11"})
+    return _render(request, "about.html", {"version": "1.0.12"})
 
 
 @app.get("/einrichtung")
@@ -248,12 +248,12 @@ def data_folder(request: Request):
     return _datenordner_seite(request)
 
 
-@app.get("/datenordner/pruefung")
-def data_folder_check(ziel: str = ""):
-    try:
-        neu = umzug.pruefe(ziel, Path(_cfg.data_dir))
-    except umzug.UmzugFehler as e:
-        return {"ok": False, "fehler": str(e)}
+# POST, obwohl nichts geändert wird: So weist LokalerSchutz fremde Webseiten ab
+@app.post("/datenordner/pruefung")
+def data_folder_check(ziel: str = Form("")):
+    neu, fehler = umzug.pruefe(ziel, Path(_cfg.data_dir))
+    if fehler:
+        return {"ok": False, "fehler": fehler}
     dienst = umzug.cloud(neu)
     return {"ok": True, "ziel": str(neu), "hinweis": dienst and (
         f"Der Ordner liegt in {dienst}. Wird die Datenbank während der Arbeit abgeglichen oder "
@@ -275,11 +275,13 @@ def data_folder_move(request: Request, ziel: str = Form(""), trotzdem: str = For
     if datenort.vorgabe():
         return _datenordner_seite(request, ziel, "Der Ordner ist fest vorgegeben.")
     quelle = Path(_cfg.data_dir)
+    neu, fehler = umzug.pruefe(ziel, quelle)
+    if not fehler and umzug.cloud(neu) and not trotzdem:
+        fehler = (f"Der Ordner liegt in {umzug.cloud(neu)}. Bitte bestätige, dass du ihn "
+                  "trotzdem verwenden möchtest.")
+    if fehler:
+        return _datenordner_seite(request, ziel, fehler)
     try:
-        neu = umzug.pruefe(ziel, quelle)
-        if umzug.cloud(neu) and not trotzdem:
-            raise umzug.UmzugFehler(f"Der Ordner liegt in {umzug.cloud(neu)}. Bitte bestätige, dass du ihn "
-                                    "trotzdem verwenden möchtest.")
         umzug.Umzugssperre.umziehen(quelle, neu)
     except umzug.UmzugFehler as e:
         return _datenordner_seite(request, ziel, str(e))
@@ -340,21 +342,13 @@ def number_preview(format: str = "", next: str = "1"):
     return {"ok": True, "beispiele": [formatiere(fmt, n), formatiere(fmt, n + 1)]}
 
 
-def _ordner_fehler(pfad: str) -> str:
-    try:
-        ordner(pfad)
-    except ValueError as e:
-        return str(e)
-    return ""
-
-
 @app.get("/speicherort-vorschau")
 def folder_preview(pfad: str = ""):
     """Speicherort mit eingesetztem Datum. Legt nichts an."""
     pfad = pfad.strip()
     if not pfad:
         return {"ok": True, "ordner": ""}
-    if fehler := _ordner_fehler(pfad):
+    if fehler := ordner_fehler(pfad):
         return {"ok": False, "fehler": fehler}
     return {"ok": True, "ordner": str(ordner(pfad))}
 
@@ -413,7 +407,7 @@ async def company_edit_save(slug: str, request: Request):
     if iban_fehler(form.get("seller_iban")):
         return _err_page(request, "IBAN ungültig", iban_fehler(form.get("seller_iban")), 400)
     save_folder = (form.get("save_folder") or "").strip()
-    if save_folder and (fehler := _ordner_fehler(save_folder)):
+    if save_folder and (fehler := ordner_fehler(save_folder)):
         return _err_page(request, "Speicherort ungültig", fehler, 400)
     c.update({
         "display_name": form.get("display_name"),

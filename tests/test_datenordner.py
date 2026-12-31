@@ -39,7 +39,7 @@ def test_umzug(client, merkdatei, tmp_path):
     vorher = stand(quelle)
     ziel = tmp_path / "Neuer Ort Ü" / "SmartRechnung"
 
-    r = client.get("/datenordner/pruefung", params={"ziel": str(ziel)}).json()
+    r = client.post("/datenordner/pruefung", data={"ziel": str(ziel)}).json()
     assert r["ok"] and not r["hinweis"] and not ziel.parent.exists()
     assert client.post("/datenordner", data={"ziel": str(ziel)}).status_code == 303
     assert datenort.aktuell() == ziel.resolve()
@@ -85,7 +85,7 @@ def test_ungeeignete_ziele(client, merkdatei, tmp_path):
                        (str(q / "neu"), "nicht im jetzigen"), (str(tmp_path / "voll"), "nicht leer"),
                        (str(tmp_path / "voll" / "x"), "Datei"), (str(tmp_path / "alt"), "schon Daten"),
                        (str(q.parent), "nicht leer"), ("/x\x00y", "nicht erreichbar")):
-        d = client.get("/datenordner/pruefung", params={"ziel": ziel}).json()
+        d = client.post("/datenordner/pruefung", data={"ziel": ziel}).json()
         assert not d["ok"] and text in d["fehler"], (ziel, d)
         assert client.post("/datenordner", data={"ziel": ziel}).status_code == 400
     assert not merkdatei.exists() and umzug.Umzugssperre.zustand == ""
@@ -93,12 +93,12 @@ def test_ungeeignete_ziele(client, merkdatei, tmp_path):
 
 def test_zu_wenig_platz(client, merkdatei, tmp_path, monkeypatch):
     monkeypatch.setattr(umzug, "groesse", lambda _: 10 ** 18)
-    assert "Platz" in client.get("/datenordner/pruefung", params={"ziel": str(tmp_path / "n")}).json()["fehler"]
+    assert "Platz" in client.post("/datenordner/pruefung", data={"ziel": str(tmp_path / "n")}).json()["fehler"]
 
 
 def test_cloud_nur_mit_bestaetigung(client, merkdatei, tmp_path):
     ziel = tmp_path / "Dropbox" / "SR"
-    assert "Dropbox" in client.get("/datenordner/pruefung", params={"ziel": str(ziel)}).json()["hinweis"]
+    assert "Dropbox" in client.post("/datenordner/pruefung", data={"ziel": str(ziel)}).json()["hinweis"]
     r = client.post("/datenordner", data={"ziel": str(ziel)})
     assert r.status_code == 400 and not ziel.exists()
     assert client.post("/datenordner", data={"ziel": str(ziel), "trotzdem": "1"}).status_code == 303
@@ -203,3 +203,15 @@ def test_kopfleiste_nennt_firma_einmal(client, monkeypatch):
     andere = config.Company("zweite", {"display_name": "Zweite GmbH"})
     monkeypatch.setattr("app.main.list_companies", lambda: [c, andere])
     assert kopf().count(c.display_name) == 1 and "Zweite GmbH" in kopf()
+
+
+def test_fremde_seite_loest_keine_pruefung_aus(client, merkdatei, monkeypatch):
+    """Sonst könnte jede Webseite die App einen Netzwerkpfad öffnen lassen."""
+    geprueft = []
+    monkeypatch.setattr(umzug, "pruefe", lambda *a: geprueft.append(a) or (Path("/"), "x"))
+    pfad = r"\\boese.example\freigabe"
+    assert client.get("/datenordner/pruefung", params={"ziel": pfad}).status_code == 405
+    fremd = {"origin": "http://boese.example"}
+    for adresse in ("/datenordner/pruefung", "/datenordner"):
+        assert client.post(adresse, data={"ziel": pfad}, headers=fremd).status_code == 403
+    assert geprueft == []

@@ -51,37 +51,41 @@ def groesse(ordner: Path) -> int:
     return sum(p.stat().st_size for p in ordner.rglob("*") if p.is_file())
 
 
-def pruefe(text: str, quelle: Path) -> Path:
-    """Neuer Ordner als vollständiger Pfad. UmzugFehler mit Erklärung, wenn er nicht geht."""
+def pruefe(text: str, quelle: Path) -> tuple[Path, str]:
+    """Neuer Ordner als vollständiger Pfad. Dazu eine Erklärung, wenn er nicht
+    geht, sonst ein leerer Text. Greift auf das Dateisystem zu und darf deshalb
+    nur aus schreibenden Anfragen aufgerufen werden: Ein Netzwerkpfad würde
+    sonst schon beim Prüfen eine Verbindung aufbauen."""
     try:
         ziel = Path(text.strip()).expanduser()
         if not text.strip() or not ziel.is_absolute():
-            raise UmzugFehler("Bitte den vollständigen Pfad eintragen, z. B. ~/Firma/SmartRechnung")
+            return ziel, "Bitte den vollständigen Pfad eintragen, z. B. ~/Firma/SmartRechnung"
         ziel = ziel.resolve()
-        quelle = quelle.resolve()
-        if ziel == quelle or (ziel.exists() and ziel.samefile(quelle)):
-            raise UmzugFehler("Dort liegen die Daten schon.")
-        if quelle in ziel.parents:
-            raise UmzugFehler("Der neue Ordner darf nicht im jetzigen Datenordner liegen.")
-        if ziel.exists():
-            if not ziel.is_dir():
-                raise UmzugFehler("Dort liegt eine Datei mit diesem Namen.")
-            if (ziel / datenort.DATENBANK).exists():
-                raise UmzugFehler("Dort liegen schon Daten von SmartRechnung, vielleicht von einem früheren "
-                                  "Umzug. Benenne den Ordner um oder wähle einen anderen.")
-            if _inhalt(ziel):
-                raise UmzugFehler("Der Ordner ist nicht leer. Bitte einen neuen oder leeren Ordner wählen, "
-                                  f"z. B. {ziel / 'SmartRechnung'}")
-        vorhanden = next(p for p in (ziel, *ziel.parents) if p.exists())
-        if not os.access(vorhanden, os.W_OK):
-            raise UmzugFehler(f"Im Ordner {vorhanden} fehlen die Schreibrechte.")
-        if shutil.disk_usage(vorhanden).free < groesse(quelle) * 1.2 + 20_000_000:
-            raise UmzugFehler("Auf dem Laufwerk ist nicht genug Platz.")
-    except UmzugFehler:
-        raise
-    except (OSError, RuntimeError, ValueError, StopIteration) as e:
-        raise UmzugFehler("Dieser Ordner ist nicht erreichbar.") from e
-    return ziel
+        return ziel, _hindernis(ziel, quelle.resolve())
+    except (OSError, RuntimeError, ValueError, StopIteration):
+        return Path(), "Dieser Ordner ist nicht erreichbar."
+
+
+def _hindernis(ziel: Path, quelle: Path) -> str:
+    if ziel == quelle or (ziel.exists() and ziel.samefile(quelle)):
+        return "Dort liegen die Daten schon."
+    if quelle in ziel.parents:
+        return "Der neue Ordner darf nicht im jetzigen Datenordner liegen."
+    if ziel.exists():
+        if not ziel.is_dir():
+            return "Dort liegt eine Datei mit diesem Namen."
+        if (ziel / datenort.DATENBANK).exists():
+            return ("Dort liegen schon Daten von SmartRechnung, vielleicht von einem früheren "
+                    "Umzug. Benenne den Ordner um oder wähle einen anderen.")
+        if _inhalt(ziel):
+            return ("Der Ordner ist nicht leer. Bitte einen neuen oder leeren Ordner wählen, "
+                    f"z. B. {ziel / 'SmartRechnung'}")
+    vorhanden = next(p for p in (ziel, *ziel.parents) if p.exists())
+    if not os.access(vorhanden, os.W_OK):
+        return f"Im Ordner {vorhanden} fehlen die Schreibrechte."
+    if shutil.disk_usage(vorhanden).free < groesse(quelle) * 1.2 + 20_000_000:
+        return "Auf dem Laufwerk ist nicht genug Platz."
+    return ""
 
 
 def _summen(ordner: Path) -> dict[str, str]:
